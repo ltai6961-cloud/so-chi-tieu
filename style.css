@@ -148,6 +148,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+input,
+textarea,
+select {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .tabular-nums,
 .balance-amount,
 .wallet-bal,
@@ -1190,7 +1197,7 @@ body {
   color: var(--text-primary);
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  font-size: 16px;
   outline: none;
 }
 
@@ -1511,8 +1518,9 @@ body {
 .modal-sheet {
   width: 100%;
   max-width: 480px;
-  max-height: 92vh;
+  max-height: 88dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg-card);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;

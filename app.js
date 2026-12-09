@@ -1533,13 +1533,20 @@ function deleteTransactionWithRollback(txId) {
 // ==========================================
 // WALLET, DEBT, GOAL, BUDGET, CATEGORY MODALS
 // ==========================================
+function toSmartInputValue(vndAmount) {
+  const num = Number(vndAmount || 0);
+  if (num <= 0) return "0";
+  if (num % 1000 === 0) return String(num / 1000);
+  return String(num);
+}
+
 function openEditWalletModal(walletId) {
   const w = state.wallets.find(item => item.id === walletId);
   if (!w) return;
   document.getElementById("walletModalTitle").textContent = "Sửa Nguồn Tiền";
   document.getElementById("walletEditId").value = w.id;
   document.getElementById("walletName").value = w.name;
-  document.getElementById("walletInitialBalance").value = w.initialBalance;
+  document.getElementById("walletInitialBalance").value = toSmartInputValue(w.initialBalance);
   document.getElementById("walletSelectedIcon").value = w.icon;
   document.getElementById("walletSelectedColor").value = w.color;
   document.getElementById("walletBalPreview").querySelector("strong").textContent = formatCurrency(w.initialBalance);
@@ -1580,8 +1587,8 @@ function openEditDebtModal(debtId) {
   document.getElementById("debtModalTitle").textContent = "Sửa Khoản Nợ";
   document.getElementById("debtEditId").value = d.id;
   document.getElementById("debtName").value = d.name;
-  document.getElementById("debtAmount").value = d.amount;
-  document.getElementById("debtOriginalAmount").value = d.originalAmount || d.amount;
+  document.getElementById("debtAmount").value = toSmartInputValue(d.amount);
+  document.getElementById("debtOriginalAmount").value = toSmartInputValue(d.originalAmount || d.amount);
   document.getElementById("debtOriginalGroup").classList.remove("hidden");
   document.getElementById("debtSelectedIcon").value = d.icon || "📱";
   document.getElementById("debtNote").value = d.note || "";
@@ -1619,7 +1626,7 @@ function openEditGoalModal(goalId) {
   document.getElementById("goalModalTitle").textContent = "Sửa Mục Tiêu";
   document.getElementById("goalEditId").value = g.id;
   document.getElementById("goalName").value = g.name;
-  document.getElementById("goalTargetAmount").value = g.targetAmount;
+  document.getElementById("goalTargetAmount").value = toSmartInputValue(g.targetAmount);
   document.getElementById("goalTargetPreview").querySelector("strong").textContent = formatCurrency(g.targetAmount);
   document.getElementById("goalSelectedIcon").value = g.icon || "🎯";
   document.getElementById("goalSelectedColor").value = g.color || "#3b82f6";
@@ -1671,7 +1678,7 @@ function openGoalActionModal(goalId, initialAction = "CONTRIBUTE") {
 }
 
 function openBudgetModal() {
-  document.getElementById("budgetInput").value = state.monthlyBudget > 0 ? state.monthlyBudget : "";
+  document.getElementById("budgetInput").value = state.monthlyBudget > 0 ? toSmartInputValue(state.monthlyBudget) : "";
   document.getElementById("budgetPreview").querySelector("strong").textContent = formatCurrency(state.monthlyBudget);
   document.getElementById("budgetModal").classList.remove("hidden");
 }
