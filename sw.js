@@ -1,4 +1,4 @@
-const CACHE_NAME = "so-chi-tieu-pwa-v9-ios";
+const CACHE_NAME = "so-chi-tieu-pwa-v10-ios";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -34,18 +34,25 @@ self.addEventListener("activate", event => {
   );
 });
 
-// Fetch: Cache first, network fallback
+// Fetch: Network first, cache fallback (luôn lấy bản mới khi có mạng, offline dùng cache)
 self.addEventListener("fetch", event => {
+  if (event.request.method !== "GET") return;
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request).catch(() => {
-        if (event.request.mode === "navigate") {
-          return caches.match("./index.html");
+    fetch(event.request)
+      .then(networkResponse => {
+        if (networkResponse && networkResponse.status === 200) {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
         }
-      });
-    })
+        return networkResponse;
+      })
+      .catch(() => {
+        return caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {
+          if (cachedResponse) return cachedResponse;
+          if (event.request.mode === "navigate") {
+            return caches.match("./index.html");
+          }
+        });
+      })
   );
 });

@@ -1612,6 +1612,8 @@ function openNewGoalModal() {
   document.getElementById("goalModalTitle").textContent = "Thêm Mục Tiêu Tích Lũy";
   document.getElementById("goalEditId").value = "";
   document.getElementById("goalForm").reset();
+  document.getElementById("goalCurrentGroup").classList.add("hidden");
+  document.getElementById("deleteGoalBtn").classList.add("hidden");
   document.getElementById("goalSelectedIcon").value = "svg:target";
   document.getElementById("goalSelectedColor").value = "#3b82f6";
   document.getElementById("goalTargetPreview").querySelector("strong").textContent = "0 ₫";
@@ -1628,6 +1630,10 @@ function openEditGoalModal(goalId) {
   document.getElementById("goalName").value = g.name;
   document.getElementById("goalTargetAmount").value = toSmartInputValue(g.targetAmount);
   document.getElementById("goalTargetPreview").querySelector("strong").textContent = formatCurrency(g.targetAmount);
+  document.getElementById("goalCurrentGroup").classList.remove("hidden");
+  document.getElementById("deleteGoalBtn").classList.remove("hidden");
+  document.getElementById("goalCurrentAmount").value = toSmartInputValue(g.currentAmount);
+  document.getElementById("goalCurrentPreview").querySelector("strong").textContent = formatCurrency(g.currentAmount);
   document.getElementById("goalSelectedIcon").value = g.icon || "🎯";
   document.getElementById("goalSelectedColor").value = g.color || "#3b82f6";
   document.getElementById("goalDeadline").value = g.deadline || "";
@@ -1772,6 +1778,7 @@ function initEventListeners() {
   bindSmartPreview("debtOriginalAmount", "debtOriginalPreview");
   bindSmartPreview("borrowAmount", "borrowAmountPreview");
   bindSmartPreview("goalTargetAmount", "goalTargetPreview");
+  bindSmartPreview("goalCurrentAmount", "goalCurrentPreview");
   bindSmartPreview("goalActionAmount", "goalActionPreview");
   bindSmartPreview("budgetInput", "budgetPreview");
 
@@ -2029,6 +2036,18 @@ function initEventListeners() {
   document.getElementById("addGoalBtn").addEventListener("click", openNewGoalModal);
   document.getElementById("closeGoalModalBtn").addEventListener("click", () => document.getElementById("goalModal").classList.add("hidden"));
   document.getElementById("cancelGoalBtn").addEventListener("click", () => document.getElementById("goalModal").classList.add("hidden"));
+  document.getElementById("deleteGoalBtn").addEventListener("click", () => {
+    const editId = document.getElementById("goalEditId").value;
+    if (!editId) return;
+    const g = state.goals.find(item => item.id === editId);
+    if (confirm(`Xóa mục tiêu "${g ? g.name : ""}"?`)) {
+      state.goals = state.goals.filter(item => item.id !== editId);
+      state.priorityOrder = state.priorityOrder.filter(k => k !== `goal:${editId}`);
+      saveState();
+      renderAll();
+      document.getElementById("goalModal").classList.add("hidden");
+    }
+  });
 
   document.querySelectorAll("#goalIconPicker .icon-opt").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -2062,9 +2081,12 @@ function initEventListeners() {
 
     if (editId) {
       const g = state.goals.find(item => item.id === editId);
+      const currentAmt = parseSmartAmount(document.getElementById("goalCurrentAmount").value, "k");
       if (g) {
         g.name = name;
         g.targetAmount = targetAmount;
+        g.currentAmount = Math.max(0, currentAmt);
+        g.savedFromWallets = Math.min(g.savedFromWallets || 0, g.currentAmount);
         g.icon = icon;
         g.color = color;
         g.deadline = deadline;

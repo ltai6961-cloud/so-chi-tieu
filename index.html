@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=2.9-ios">
+  <link rel="stylesheet" href="style.css?v=2.10-ios">
 </head>
 <body data-theme="light" data-preset="mb-emerald">
   <div id="app" class="app-container">
@@ -628,6 +628,11 @@
             <input type="text" id="goalTargetAmount" class="form-control" placeholder="VD: 1000 (1tr) hoặc 3500" inputmode="decimal" required>
             <div class="smart-amount-preview" id="goalTargetPreview">Thành tiền: <strong>0 ₫</strong></div>
           </div>
+          <div class="form-group hidden" id="goalCurrentGroup">
+            <label for="goalCurrentAmount">Số tiền đã tích lũy (gõ 250 = 250k)</label>
+            <input type="text" id="goalCurrentAmount" class="form-control" placeholder="VD: 250 hoặc 0" inputmode="decimal">
+            <div class="smart-amount-preview" id="goalCurrentPreview">Thành tiền: <strong>0 ₫</strong></div>
+          </div>
           <div class="form-group">
             <label>Biểu tượng</label>
             <div class="icon-picker" id="goalIconPicker">
@@ -660,9 +665,12 @@
             <label for="goalNote">Ghi chú</label>
             <input type="text" id="goalNote" class="form-control" placeholder="VD: Mỗi tuần để dành 100k...">
           </div>
-          <div class="modal-actions">
-            <button type="button" class="btn-cancel" id="cancelGoalBtn">Hủy</button>
-            <button type="submit" class="btn-save" style="background:var(--accent-blue);">Lưu Mục Tiêu</button>
+          <div class="modal-actions-wrapper">
+            <div class="modal-actions">
+              <button type="button" class="btn-cancel" id="cancelGoalBtn">Hủy</button>
+              <button type="submit" class="btn-save" style="background:var(--accent-blue);">Lưu Mục Tiêu</button>
+            </div>
+            <button type="button" class="btn-danger-outline hidden" id="deleteGoalBtn" style="margin-top:10px;">🗑️ Xóa mục tiêu này</button>
           </div>
         </form>
       </div>
@@ -809,6 +817,6 @@
 
   </div>
 
-  <script src="app.js?v=2.9-ios"></script>
+  <script src="app.js?v=2.10-ios"></script>
 </body>
 </html>

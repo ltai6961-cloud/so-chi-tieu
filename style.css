@@ -142,17 +142,16 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   line-height: 1.45;
-  user-select: none;
-  -webkit-user-select: none;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
-input,
-textarea,
-select {
-  user-select: text;
-  -webkit-user-select: text;
+button,
+.nav-item,
+.fab-btn {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
 .tabular-nums,
@@ -271,7 +270,6 @@ select {
   overflow-y: auto;
   overflow-x: hidden;
   padding: calc(env(safe-area-inset-top, 0px) + 58px) 14px calc(var(--bottom-bar-height) + 64px + env(safe-area-inset-bottom, 0px));
-  -webkit-overflow-scrolling: touch;
 }
 
 .tab-pane {
@@ -1445,6 +1443,9 @@ select {
 
 .nav-item {
   flex: 1;
+  min-height: 48px;
+  position: relative;
+  z-index: 31;
   background: transparent;
   border: none;
   color: var(--nav-text);
@@ -1455,6 +1456,11 @@ select {
   gap: 2px;
   cursor: pointer;
   padding: 6px 0;
+}
+
+.nav-item .nav-icon,
+.nav-item .nav-label {
+  pointer-events: none;
 }
 
 .nav-item.active {
