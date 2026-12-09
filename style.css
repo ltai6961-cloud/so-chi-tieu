@@ -1939,3 +1939,115 @@ button,
   font-size: 24px;
   margin-bottom: 4px;
 }
+
+/* CUSTOM iOS FROSTED CONFIRM DIALOG & TOAST */
+.ios-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 300;
+}
+
+.ios-dialog-box {
+  width: 100%;
+  max-width: 280px;
+  border-radius: 16px;
+  background: var(--bg-glass-card);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  animation: iosPopIn 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+[data-theme="dark"] .ios-dialog-box {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+@keyframes iosPopIn {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.ios-dialog-content {
+  padding: 18px 16px 15px;
+  text-align: center;
+}
+
+.ios-dialog-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 5px;
+}
+
+.ios-dialog-msg {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
+.ios-dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 0.5px solid var(--border-color);
+}
+
+.ios-dialog-btn {
+  padding: 12px 8px;
+  background: transparent;
+  border: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.ios-dialog-btn + .ios-dialog-btn {
+  border-left: 0.5px solid var(--border-color);
+}
+
+.ios-dialog-btn:active {
+  background: var(--bg-subtle);
+}
+
+.ios-dialog-btn.danger {
+  color: var(--accent-red);
+  font-weight: 700;
+}
+
+.ios-toast {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 88%;
+  padding: 9px 16px;
+  border-radius: 9999px;
+  background: rgba(28, 28, 30, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  z-index: 310;
+  text-align: center;
+  animation: fadeIn 0.16s ease-out;
+}
+
+.ios-toast.error {
+  background: rgba(220, 38, 38, 0.92);
+}
+
+.ios-toast.success {
+  background: rgba(5, 150, 105, 0.92);
+}

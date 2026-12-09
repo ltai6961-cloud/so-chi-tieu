@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=2.10-ios">
+  <link rel="stylesheet" href="style.css?v=2.11-ios">
 </head>
 <body data-theme="light" data-preset="mb-emerald">
   <div id="app" class="app-container">
@@ -817,6 +817,23 @@
 
   </div>
 
-  <script src="app.js?v=2.10-ios"></script>
+  <!-- CUSTOM iOS FROSTED CONFIRM DIALOG -->
+  <div id="iosConfirmOverlay" class="ios-dialog-overlay hidden" role="dialog" aria-modal="true">
+    <div class="ios-dialog-box">
+      <div class="ios-dialog-content">
+        <h3 id="iosConfirmTitle" class="ios-dialog-title">Xác nhận</h3>
+        <p id="iosConfirmMsg" class="ios-dialog-msg"></p>
+      </div>
+      <div class="ios-dialog-actions">
+        <button type="button" id="iosConfirmCancelBtn" class="ios-dialog-btn cancel">Hủy</button>
+        <button type="button" id="iosConfirmOkBtn" class="ios-dialog-btn danger">Xóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM iOS TOAST -->
+  <div id="iosToast" class="ios-toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js?v=2.11-ios"></script>
 </body>
 </html>

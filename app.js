@@ -305,6 +305,48 @@ function getPersistPayload() {
   };
 }
 
+let toastTimer = null;
+function showToast(message, type = "info") {
+  const el = document.getElementById("iosToast");
+  if (!el) return;
+  el.textContent = message;
+  el.className = `ios-toast ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2300);
+}
+
+function showConfirm(title, message, okText = "Xác nhận", isDanger = true) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById("iosConfirmOverlay");
+    const titleEl = document.getElementById("iosConfirmTitle");
+    const msgEl = document.getElementById("iosConfirmMsg");
+    const cancelBtn = document.getElementById("iosConfirmCancelBtn");
+    const okBtn = document.getElementById("iosConfirmOkBtn");
+    if (!overlay) return resolve(false);
+
+    titleEl.textContent = title || "Xác nhận";
+    msgEl.textContent = message || "";
+    okBtn.textContent = okText;
+    okBtn.className = `ios-dialog-btn ${isDanger ? "danger" : ""}`;
+    overlay.classList.remove("hidden");
+
+    const cleanup = (result) => {
+      overlay.classList.add("hidden");
+      cancelBtn.removeEventListener("click", onCancel);
+      okBtn.removeEventListener("click", onOk);
+      overlay.removeEventListener("click", onBackdrop);
+      resolve(result);
+    };
+    const onCancel = () => cleanup(false);
+    const onOk = () => cleanup(true);
+    const onBackdrop = (e) => { if (e.target === overlay) cleanup(false); };
+
+    cancelBtn.addEventListener("click", onCancel);
+    okBtn.addEventListener("click", onOk);
+    overlay.addEventListener("click", onBackdrop);
+  });
+}
+
 function saveState() {
   try {
     const data = getPersistPayload();
@@ -312,7 +354,7 @@ function saveState() {
     saveToIDB(data);
   } catch (err) {
     console.error("Lỗi khi lưu dữ liệu:", err);
-    alert("Bộ nhớ đầy hoặc không thể lưu dữ liệu!");
+    showToast("Bộ nhớ đầy hoặc không thể lưu dữ liệu!", "error");
   }
 }
 
@@ -1205,15 +1247,16 @@ function renderSettingsCategories() {
       <div><strong>${cat.icon} ${escapeHtml(cat.name)}</strong></div>
       <button type="button" class="btn-icon-danger" title="Xóa danh mục">🗑️</button>
     `;
-    item.querySelector("button").addEventListener("click", () => {
+    item.querySelector("button").addEventListener("click", async () => {
       if (list.length <= 1) {
-        alert("Cần giữ lại ít nhất 1 danh mục!");
+        showToast("Cần giữ lại ít nhất 1 danh mục!", "error");
         return;
       }
-      if (confirm(`Xóa danh mục "${cat.name}"?`)) {
+      if (await showConfirm("Xóa danh mục", `Bạn có chắc muốn xóa danh mục "${cat.name}"?`, "Xóa", true)) {
         list.splice(idx, 1);
         saveState();
         renderAll();
+        showToast("Đã xóa danh mục", "success");
       }
     });
     container.appendChild(item);
@@ -1452,11 +1495,12 @@ function openTxModal(type = "EXPENSE", initialData = {}) {
   setTimeout(() => document.getElementById("txAmount").focus(), 140);
 }
 
-function openEditTxModal(tx) {
+async function openEditTxModal(tx) {
   const isSpecial = tx.type === "GOAL_CONTRIBUTE" || tx.type === "GOAL_WITHDRAW" || tx.type === "BORROW";
   if (isSpecial) {
-    if (confirm(`Giao dịch "${tx.note || tx.type}" (${formatCurrency(tx.amount)}).\nBạn có muốn XÓA giao dịch này và hoàn tác số liệu không?`)) {
+    if (await showConfirm("Xóa giao dịch", `Xóa "${tx.note || tx.type}" (${formatCurrency(tx.amount)}) và hoàn tác số liệu?`, "Xóa", true)) {
       deleteTransactionWithRollback(tx.id);
+      showToast("Đã xóa và hoàn tác", "success");
     }
     return;
   }
@@ -1556,17 +1600,18 @@ function openEditWalletModal(walletId) {
   document.getElementById("walletModal").classList.remove("hidden");
 }
 
-function deleteWallet(walletId) {
+async function deleteWallet(walletId) {
   if (state.wallets.length <= 1) {
-    alert("Bạn phải giữ lại ít nhất 1 nguồn tiền!");
+    showToast("Bạn phải giữ lại ít nhất 1 nguồn tiền!", "error");
     return;
   }
   const w = state.wallets.find(item => item.id === walletId);
-  if (confirm(`Xóa ví "${w ? w.name : ""}"?`)) {
+  if (await showConfirm("Xóa nguồn tiền", `Bạn có chắc muốn xóa ví "${w ? w.name : ""}"?`, "Xóa", true)) {
     state.wallets = state.wallets.filter(item => item.id !== walletId);
     if (state.lastWalletId === walletId) state.lastWalletId = state.wallets[0].id;
     saveState();
     renderAll();
+    showToast("Đã xóa ví", "success");
   }
 }
 
@@ -1598,13 +1643,14 @@ function openEditDebtModal(debtId) {
   document.getElementById("debtModal").classList.remove("hidden");
 }
 
-function deleteDebt(debtId) {
+async function deleteDebt(debtId) {
   const d = state.debts.find(item => item.id === debtId);
-  if (confirm(`Xóa khoản nợ "${d ? d.name : ""}"?`)) {
+  if (await showConfirm("Xóa khoản nợ", `Bạn có chắc muốn xóa khoản nợ "${d ? d.name : ""}"?`, "Xóa", true)) {
     state.debts = state.debts.filter(item => item.id !== debtId);
     state.priorityOrder = state.priorityOrder.filter(k => k !== `debt:${debtId}`);
     saveState();
     renderAll();
+    showToast("Đã xóa khoản nợ", "success");
   }
 }
 
@@ -1643,13 +1689,14 @@ function openEditGoalModal(goalId) {
   document.getElementById("goalModal").classList.remove("hidden");
 }
 
-function deleteGoal(goalId) {
+async function deleteGoal(goalId) {
   const g = state.goals.find(item => item.id === goalId);
-  if (confirm(`Xóa mục tiêu "${g ? g.name : ""}"?`)) {
+  if (await showConfirm("Xóa mục tiêu", `Bạn có chắc muốn xóa mục tiêu "${g ? g.name : ""}"?`, "Xóa", true)) {
     state.goals = state.goals.filter(item => item.id !== goalId);
     state.priorityOrder = state.priorityOrder.filter(k => k !== `goal:${goalId}`);
     saveState();
     renderAll();
+    showToast("Đã xóa mục tiêu", "success");
   }
 }
 
@@ -1785,12 +1832,13 @@ function initEventListeners() {
   // Tx Modal Close & Delete
   document.getElementById("closeTxModalBtn").addEventListener("click", () => document.getElementById("txModal").classList.add("hidden"));
   document.getElementById("cancelTxBtn").addEventListener("click", () => document.getElementById("txModal").classList.add("hidden"));
-  document.getElementById("deleteTxBtn").addEventListener("click", () => {
+  document.getElementById("deleteTxBtn").addEventListener("click", async () => {
     const editId = document.getElementById("txEditId").value;
     if (!editId) return;
-    if (confirm("Bạn có chắc muốn xóa giao dịch này?")) {
+    if (await showConfirm("Xóa giao dịch", "Bạn có chắc muốn xóa giao dịch này?", "Xóa", true)) {
       deleteTransactionWithRollback(editId);
       document.getElementById("txModal").classList.add("hidden");
+      showToast("Đã xóa giao dịch", "success");
     }
   });
 
@@ -1803,7 +1851,7 @@ function initEventListeners() {
     const note = document.getElementById("txNote").value.trim();
 
     if (!amount || amount <= 0) {
-      alert("Vui lòng nhập số tiền hợp lệ!");
+      showToast("Vui lòng nhập số tiền hợp lệ!", "error");
       return;
     }
 
@@ -1824,7 +1872,7 @@ function initEventListeners() {
       if (currentTxType === "TRANSFER") {
         const fromId = document.getElementById("txFromWallet").value;
         const toId = document.getElementById("txToWallet").value;
-        if (fromId === toId) { alert("Ví nguồn và ví đích không được trùng nhau!"); return; }
+        if (fromId === toId) { showToast("Ví nguồn và ví đích không được trùng nhau!", "error"); return; }
         existingTx.fromWalletId = fromId;
         existingTx.toWalletId = toId;
         delete existingTx.walletId;
@@ -1834,7 +1882,7 @@ function initEventListeners() {
         const debtId = document.getElementById("txDebtTarget").value;
         const walletId = document.getElementById("txDebtSourceWallet").value;
         const debt = state.debts.find(d => d.id === debtId);
-        if (!debt) { alert("Khoản nợ không hợp lệ!"); return; }
+        if (!debt) { showToast("Khoản nợ không hợp lệ!", "error"); return; }
         existingTx.debtId = debtId;
         existingTx.walletId = walletId;
         debt.amount = Math.max(0, debt.amount - amount);
@@ -1861,14 +1909,14 @@ function initEventListeners() {
       if (currentTxType === "TRANSFER") {
         const fromId = document.getElementById("txFromWallet").value;
         const toId = document.getElementById("txToWallet").value;
-        if (fromId === toId) { alert("Ví nguồn và ví đích không được trùng nhau!"); return; }
+        if (fromId === toId) { showToast("Ví nguồn và ví đích không được trùng nhau!", "error"); return; }
         newTx.fromWalletId = fromId;
         newTx.toWalletId = toId;
       } else if (currentTxType === "PAY_DEBT") {
         const debtId = document.getElementById("txDebtTarget").value;
         const walletId = document.getElementById("txDebtSourceWallet").value;
         const debt = state.debts.find(d => d.id === debtId);
-        if (!debt) { alert("Khoản nợ không hợp lệ!"); return; }
+        if (!debt) { showToast("Khoản nợ không hợp lệ!", "error"); return; }
         newTx.debtId = debtId;
         newTx.walletId = walletId;
         debt.amount = Math.max(0, debt.amount - amount);
@@ -1976,7 +2024,7 @@ function initEventListeners() {
     const note = document.getElementById("debtNote").value.trim();
 
     if (!name || amount <= 0) {
-      alert("Vui lòng nhập tên và số tiền nợ hợp lệ!");
+      showToast("Vui lòng nhập tên và số tiền nợ hợp lệ!", "error");
       return;
     }
 
@@ -2010,7 +2058,7 @@ function initEventListeners() {
     const amount = parseSmartAmount(document.getElementById("borrowAmount").value, "k");
     const walletId = document.getElementById("borrowReceiveWallet").value;
     const note = document.getElementById("borrowNote").value.trim();
-    if (!amount || amount <= 0) { alert("Vui lòng nhập số tiền hợp lệ!"); return; }
+    if (!amount || amount <= 0) { showToast("Vui lòng nhập số tiền hợp lệ!", "error"); return; }
 
     const debt = state.debts.find(d => d.id === debtId);
     if (!debt) return;
@@ -2036,16 +2084,17 @@ function initEventListeners() {
   document.getElementById("addGoalBtn").addEventListener("click", openNewGoalModal);
   document.getElementById("closeGoalModalBtn").addEventListener("click", () => document.getElementById("goalModal").classList.add("hidden"));
   document.getElementById("cancelGoalBtn").addEventListener("click", () => document.getElementById("goalModal").classList.add("hidden"));
-  document.getElementById("deleteGoalBtn").addEventListener("click", () => {
+  document.getElementById("deleteGoalBtn").addEventListener("click", async () => {
     const editId = document.getElementById("goalEditId").value;
     if (!editId) return;
     const g = state.goals.find(item => item.id === editId);
-    if (confirm(`Xóa mục tiêu "${g ? g.name : ""}"?`)) {
+    if (await showConfirm("Xóa mục tiêu", `Bạn có chắc muốn xóa mục tiêu "${g ? g.name : ""}"?`, "Xóa", true)) {
       state.goals = state.goals.filter(item => item.id !== editId);
       state.priorityOrder = state.priorityOrder.filter(k => k !== `goal:${editId}`);
       saveState();
       renderAll();
       document.getElementById("goalModal").classList.add("hidden");
+      showToast("Đã xóa mục tiêu", "success");
     }
   });
 
@@ -2075,7 +2124,7 @@ function initEventListeners() {
     const note = document.getElementById("goalNote").value.trim();
 
     if (!name || targetAmount <= 0) {
-      alert("Vui lòng nhập tên và số tiền mục tiêu hợp lệ!");
+      showToast("Vui lòng nhập tên và số tiền mục tiêu hợp lệ!", "error");
       return;
     }
 
@@ -2144,7 +2193,7 @@ function initEventListeners() {
     const walletId = document.getElementById("goalActionWallet").value;
     const note = document.getElementById("goalActionNote").value.trim();
 
-    if (!amount || amount <= 0) { alert("Vui lòng nhập số tiền hợp lệ!"); return; }
+    if (!amount || amount <= 0) { showToast("Vui lòng nhập số tiền hợp lệ!", "error"); return; }
     const g = state.goals.find(item => item.id === goalId);
     if (!g) return;
 
@@ -2165,7 +2214,7 @@ function initEventListeners() {
       });
     } else {
       if (amount > g.currentAmount) {
-        alert(`Số tiền rút vượt quá số hiện có trong mục tiêu (${formatCurrency(g.currentAmount)})!`);
+        showToast(`Số tiền rút vượt quá số hiện có (${formatCurrency(g.currentAmount)})!`, "error");
         return;
       }
       g.currentAmount -= amount;
@@ -2259,7 +2308,7 @@ function initEventListeners() {
     const icon = document.getElementById("catSelectedIcon").value || "📦";
     if (!name) return;
     if (state.categories[cType].some(c => c.name.toLowerCase() === name.toLowerCase())) {
-      alert("Danh mục này đã tồn tại!");
+      showToast("Danh mục này đã tồn tại!", "error");
       return;
     }
     state.categories[cType].push({ name, icon });
@@ -2367,12 +2416,12 @@ function importJsonData(e) {
         normalizeState(parsed);
         saveState();
         renderAll();
-        alert("Khôi phục dữ liệu thành công!");
+        showToast("Khôi phục dữ liệu thành công!", "success");
       } else {
-        alert("File JSON không đúng định dạng Sổ Chi Tiêu!");
+        showToast("File JSON không đúng định dạng Sổ Chi Tiêu!", "error");
       }
     } catch (err) {
-      alert("Lỗi đọc file JSON: " + err.message);
+      showToast("Lỗi đọc file JSON: " + err.message, "error");
     }
   };
   reader.readAsText(file);
@@ -2380,7 +2429,7 @@ function importJsonData(e) {
 
 function exportCsvData() {
   if (state.transactions.length === 0) {
-    alert("Chưa có giao dịch nào để xuất!");
+    showToast("Chưa có giao dịch nào để xuất!", "error");
     return;
   }
   let csv = "\uFEFFNgày,Loại,Danh mục/Nội dung,Ví/Khoản mục,Số tiền (VNĐ),Ghi chú\n";
@@ -2422,14 +2471,14 @@ function exportCsvData() {
   shareOrDownloadFile(csv, `SoChiTieu_BaoCao_${getTodayStr(0)}.csv`, "text/csv;charset=utf-8");
 }
 
-function resetAllData() {
-  if (confirm("CẢNH BÁO: Xóa toàn bộ giao dịch, mục tiêu, nợ và đặt lại mặc định?")) {
+async function resetAllData() {
+  if (await showConfirm("Đặt lại dữ liệu", "Xóa toàn bộ giao dịch, mục tiêu, nợ và đặt lại mặc định?", "Đặt lại", true)) {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem("SO_CHI_TIEU_MULTI_WALLET_V1");
     clearIDB().then(() => {
       loadState();
       renderAll();
-      alert("Đã đặt lại dữ liệu mặc định.");
+      showToast("Đã đặt lại dữ liệu mặc định", "success");
     });
   }
 }

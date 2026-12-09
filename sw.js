@@ -1,4 +1,4 @@
-const CACHE_NAME = "so-chi-tieu-pwa-v10-ios";
+const CACHE_NAME = "so-chi-tieu-pwa-v11-ios";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
