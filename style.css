@@ -172,13 +172,13 @@ body {
   background-color: var(--bg-primary);
 }
 
-/* TOP HEADER (Compact Frosted Glass iPhone Style) */
+/* TOP HEADER (iOS Safe-Area Top + Frosted Glass) */
 .top-header {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  padding: 6px 16px 6px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -263,7 +263,7 @@ body {
   z-index: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 56px 14px calc(var(--bottom-bar-height) + 46px + env(safe-area-inset-bottom, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 58px) 14px calc(var(--bottom-bar-height) + 46px + env(safe-area-inset-bottom, 0px));
   -webkit-overflow-scrolling: touch;
 }
 
@@ -281,13 +281,13 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* GLOBAL THEME BACKDROP (Fade mượt tự nhiên, không cắt viền trên cả 5 tab) */
+/* GLOBAL THEME BACKDROP (Tràn lên vùng tai thỏ/pin và tan mờ mượt trên cả 5 tab) */
 .app-theme-backdrop {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 260px;
+  height: calc(env(safe-area-inset-top, 0px) + 270px);
   background: var(--hero-gradient);
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 45%, rgba(0, 0, 0, 0) 100%);
   -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 45%, rgba(0, 0, 0, 0) 100%);
