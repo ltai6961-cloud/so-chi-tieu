@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
@@ -7,16 +7,21 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sổ Chi Tiêu">
-  <title>Sổ Chi Tiêu v2.0</title>
+  <title>Sổ Chi Tiêu v3.0</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=2.11-ios">
+  <link rel="stylesheet" href="style.css?v=3.0-ios">
 </head>
 <body data-theme="light" data-preset="mb-emerald">
   <div id="app" class="app-container">
-    <!-- GLOBAL THEME BACKDROP (Hiển thị đồng bộ trên tất cả các tab) -->
-    <div class="app-theme-backdrop" aria-hidden="true"></div>
+    <!-- GLOBAL THEME BACKDROP (Hiển thị đồng bộ trên tất cả các tab + họa tiết sóng mờ kiểu Flo) -->
+    <div class="app-theme-backdrop" aria-hidden="true">
+      <svg class="backdrop-waves" viewBox="0 0 480 280" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M-30 170C80 95 210 210 340 125C410 79 465 95 510 130V280H-30V170Z" fill="currentColor" fill-opacity="0.06"/>
+        <path d="M-20 85C110 165 250 30 395 105C445 130 485 110 510 85V0H-20V85Z" fill="currentColor" fill-opacity="0.05"/>
+      </svg>
+    </div>
 
     <!-- TOP HEADER (COMPACT TRANSPARENT + STICKER) -->
     <header class="top-header">
@@ -75,15 +80,19 @@
               ⚠️ Số nợ đang vượt quá tài sản hiện có!
             </div>
 
-            <!-- TỔNG VÍ / QUỸ MỤC TIÊU / TỔNG NỢ -->
-            <div class="hero-metrics-row">
+            <!-- TỔNG VÍ / QUỸ MỤC TIÊU / BẠN THIẾU / ĐANG NỢ -->
+            <div class="hero-metrics-row hero-metrics-4">
               <div class="metric-chip asset">
                 <span class="metric-label">Trong ví</span>
                 <strong id="totalWalletAssets">0 ₫</strong>
               </div>
               <div class="metric-chip goal-saved">
-                <span class="metric-label">Quỹ mục tiêu</span>
+                <span class="metric-label">Mục tiêu</span>
                 <strong id="totalGoalSaved">0 ₫</strong>
+              </div>
+              <div class="metric-chip receivable">
+                <span class="metric-label">Bạn thiếu</span>
+                <strong id="totalReceivables">0 ₫</strong>
               </div>
               <div class="metric-chip debt">
                 <span class="metric-label">Đang nợ</span>
@@ -159,6 +168,8 @@
               <option value="ALL">Tất cả loại</option>
               <option value="EXPENSE">Chi tiêu</option>
               <option value="INCOME">Thu nhập</option>
+              <option value="LOAN_OUT">Cho mượn</option>
+              <option value="LOAN_REPAY">Bạn trả nợ</option>
               <option value="TRANSFER">Chuyển ví</option>
               <option value="PAY_DEBT">Trả nợ</option>
               <option value="BORROW">Vay thêm</option>
@@ -173,16 +184,18 @@
         </div>
       </section>
 
-      <!-- TAB 3: KẾ HOẠCH ƯU TIÊN (TRẢ NỢ & MỤC TIÊU) -->
+      <!-- TAB 3: KẾ HOẠCH ƯU TIÊN (TRẢ NỢ, BẠN THIẾU & MỤC TIÊU) -->
       <section id="tab-plan" class="tab-pane">
         <div class="plan-top-controls">
           <div class="segmented-control" id="planFilterSegment">
             <button type="button" class="seg-btn active" data-filter="ALL">Tất cả</button>
             <button type="button" class="seg-btn" data-filter="DEBT">Trả nợ</button>
+            <button type="button" class="seg-btn" data-filter="RECEIVABLE">Bạn thiếu</button>
             <button type="button" class="seg-btn" data-filter="GOAL">Mục tiêu</button>
           </div>
           <div class="plan-add-actions">
             <button type="button" class="btn-subtle text-danger" id="addDebtBtn">+ Nợ</button>
+            <button type="button" class="btn-subtle text-amber" id="addReceivableBtn">+ Cho mượn</button>
             <button type="button" class="btn-subtle text-primary" id="addGoalBtn">+ Mục tiêu</button>
           </div>
         </div>
@@ -241,93 +254,270 @@
           <h3>Chi tiêu theo nguồn tiền (Ví)</h3>
           <div class="chart-legend" id="walletExpenseList"></div>
         </div>
+
+        <div class="card chart-card">
+          <div class="card-header-simple" style="margin-bottom:10px;">
+            <h3 style="margin-bottom:0;">Thu / Chi theo Quý</h3>
+            <div class="year-switcher">
+              <button type="button" class="date-arrow-btn sm" id="prevQuarterYearBtn">‹</button>
+              <span class="quarter-year-label" id="quarterYearLabel">2026</span>
+              <button type="button" class="date-arrow-btn sm" id="nextQuarterYearBtn">›</button>
+            </div>
+          </div>
+          <div class="chart-wrapper" style="padding:2px 0 6px;">
+            <canvas id="quarterlyBarChart" width="340" height="190"></canvas>
+          </div>
+          <div class="quarter-legend-pills">
+            <span><i class="q-dot inc"></i> Thu nhập</span>
+            <span><i class="q-dot exp"></i> Chi tiêu</span>
+          </div>
+          <div class="quarter-summary-list" id="quarterSummaryList"></div>
+        </div>
       </section>
 
-      <!-- MÀN HÌNH CÀI ĐẶT (MỞ TỪ NÚT ⚙️ TRÊN HEADER) -->
+      <!-- MÀN HÌNH CÀI ĐẶT (PHONG CÁCH FLO GỌN GÀNG DẠNG ACCORDION) -->
       <section id="tab-settings" class="tab-pane">
         <div class="settings-topbar">
           <button type="button" class="btn-back" id="closeSettingsBtn">← Quay lại</button>
-          <h2>Cài đặt & Giao diện</h2>
+          <h2>Cài đặt</h2>
         </div>
 
-        <div class="card">
-          <div class="card-header-simple">
-            <h3>Giao diện & Theme</h3>
-            <button type="button" class="btn-subtle" id="themeToggleBtn">🌙 Chế độ tối</button>
+        <!-- THẺ ĐỊNH DANH TRÊN CÙNG -->
+        <div class="settings-profile-card">
+          <svg class="profile-watermark" viewBox="0 0 240 120" fill="none" aria-hidden="true">
+            <path d="M20 120C55 50 135 90 190 15C210 -10 235 0 240 20V120H20Z" fill="currentColor" fill-opacity="0.045"/>
+          </svg>
+          <div class="profile-avatar-wrap">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+              <rect x="4" y="4" width="20" height="24" rx="4.5" fill="#007AFF"/>
+              <rect x="7" y="4" width="3" height="24" fill="#0056CC"/>
+              <rect x="13" y="9" width="8" height="2.4" rx="1.2" fill="#FFFFFF" fill-opacity="0.9"/>
+              <rect x="13" y="13.5" width="6" height="2.2" rx="1.1" fill="#FFFFFF" fill-opacity="0.65"/>
+              <circle cx="23.5" cy="22.5" r="6.5" fill="#34C759" stroke="#FFFFFF" stroke-width="1.8"/>
+              <path d="M23.5 19.2V25.8M21.8 20.9C21.8 20.2 22.5 19.8 23.5 19.8C24.5 19.8 25.1 20.2 25.1 20.9C25.1 21.6 24.4 21.9 23.5 22.2C22.6 22.5 21.8 22.8 21.8 23.6C21.8 24.4 22.5 24.8 23.5 24.8C24.5 24.8 25.2 24.3 25.2 23.6" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
           </div>
-          <div class="theme-grid" id="themePresetGrid">
-            <button type="button" class="theme-option active" data-preset="mb-emerald">
-              <span class="theme-swatch" style="background: linear-gradient(135deg, #009e73, #6ee7b7);"></span>
-              <span>MB Xanh Ngọc</span>
+          <div class="profile-info">
+            <div class="profile-title">Sổ Chi Tiêu v3.0</div>
+            <div class="profile-sub" id="settingsSyncSummary">Lưu offline trên thiết bị • Drive: Chưa bật</div>
+          </div>
+        </div>
+
+        <!-- NHÓM 1: GIAO DIỆN & HẠN MỨC -->
+        <div class="settings-accordion-card">
+          <div class="acc-item" data-acc="theme">
+            <button type="button" class="acc-trigger" aria-expanded="false">
+              <span class="acc-left">
+                <span class="acc-icon">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                </span>
+                <span class="acc-text">
+                  <span class="acc-title">Giao diện &amp; Theme</span>
+                  <span class="acc-sub" id="accThemeSub">MB Xanh Ngọc</span>
+                </span>
+              </span>
+              <span class="acc-chevron">›</span>
             </button>
-            <button type="button" class="theme-option" data-preset="mb-blue">
-              <span class="theme-swatch" style="background: linear-gradient(135deg, #141ed2, #38bdf8);"></span>
-              <span>MB Xanh Dương</span>
+            <div class="acc-panel">
+              <div class="acc-panel-inner">
+                <div class="card-header-simple" style="margin-bottom:10px;">
+                  <span class="acc-sub-label">Chọn bảng màu yêu thích</span>
+                  <button type="button" class="btn-subtle" id="themeToggleBtn">🌙 Chế độ tối</button>
+                </div>
+                <div class="theme-grid" id="themePresetGrid">
+                  <button type="button" class="theme-option active" data-preset="mb-emerald">
+                    <span class="theme-swatch" style="background: linear-gradient(135deg, #009e73, #6ee7b7);"></span>
+                    <span>MB Xanh Ngọc</span>
+                  </button>
+                  <button type="button" class="theme-option" data-preset="mb-blue">
+                    <span class="theme-swatch" style="background: linear-gradient(135deg, #141ed2, #38bdf8);"></span>
+                    <span>MB Xanh Dương</span>
+                  </button>
+                  <button type="button" class="theme-option" data-preset="minimal-light">
+                    <span class="theme-swatch" style="background: linear-gradient(135deg, #e5e7eb, #ffffff);"></span>
+                    <span>Tối Giản Sáng</span>
+                  </button>
+                  <button type="button" class="theme-option" data-preset="dark-oled">
+                    <span class="theme-swatch" style="background: linear-gradient(135deg, #31105f, #0a1938, #38bdf8);"></span>
+                    <span>Dark Galaxy</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="acc-item" data-acc="budget-cat">
+            <button type="button" class="acc-trigger" aria-expanded="false">
+              <span class="acc-left">
+                <span class="acc-icon">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                </span>
+                <span class="acc-text">
+                  <span class="acc-title">Hạn mức &amp; Danh mục</span>
+                  <span class="acc-sub" id="accBudgetCatSub">Hạn mức tháng, thêm/sửa danh mục</span>
+                </span>
+              </span>
+              <span class="acc-chevron">›</span>
             </button>
-            <button type="button" class="theme-option" data-preset="minimal-light">
-              <span class="theme-swatch" style="background: linear-gradient(135deg, #e5e7eb, #ffffff);"></span>
-              <span>Tối Giản Sáng</span>
+            <div class="acc-panel">
+              <div class="acc-panel-inner">
+                <div class="sub-box">
+                  <div class="card-header-simple">
+                    <strong>Hạn mức chi tiêu tháng</strong>
+                    <button type="button" class="btn-primary-sm" id="btnOpenBudgetModal">Chỉnh sửa</button>
+                  </div>
+                  <p class="card-desc" id="settingsBudgetDisplay" style="margin-bottom:0;">Chưa đặt hạn mức hàng tháng.</p>
+                </div>
+
+                <div class="sub-box" style="margin-top:12px;">
+                  <div class="card-header-simple">
+                    <strong>Tùy chỉnh danh mục</strong>
+                    <button type="button" class="btn-primary-sm" id="btnAddCategory">+ Thêm</button>
+                  </div>
+                  <div class="segmented-control compact" id="catSettingsSegment" style="margin-bottom:10px;">
+                    <button type="button" class="seg-btn active" data-cattype="EXPENSE">Chi tiêu</button>
+                    <button type="button" class="seg-btn" data-cattype="INCOME">Thu nhập</button>
+                  </div>
+                  <div id="categoriesManagementList" class="settings-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="acc-item" data-acc="accounts">
+            <button type="button" class="acc-trigger" aria-expanded="false">
+              <span class="acc-left">
+                <span class="acc-icon">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/><path d="M17 13h.01"/></svg>
+                </span>
+                <span class="acc-text">
+                  <span class="acc-title">Ví, Khoản nợ &amp; Bạn mượn</span>
+                  <span class="acc-sub" id="accAccountsSub">Quản lý nguồn tiền và sổ nợ</span>
+                </span>
+              </span>
+              <span class="acc-chevron">›</span>
             </button>
-            <button type="button" class="theme-option" data-preset="dark-oled">
-              <span class="theme-swatch" style="background: linear-gradient(135deg, #31105f, #0a1938, #38bdf8);"></span>
-              <span>Dark Galaxy</span>
+            <div class="acc-panel">
+              <div class="acc-panel-inner">
+                <div class="sub-box">
+                  <div class="card-header-simple">
+                    <strong>Nguồn tiền (Ví)</strong>
+                    <button type="button" class="btn-primary-sm" id="btnManageAddWallet">+ Thêm ví</button>
+                  </div>
+                  <div id="walletsManagementList" class="settings-list"></div>
+                </div>
+
+                <div class="sub-box" style="margin-top:12px;">
+                  <div class="card-header-simple">
+                    <strong>Khoản mình đang nợ</strong>
+                    <button type="button" class="btn-primary-sm" id="btnManageAddDebt" style="background:var(--accent-red);">+ Thêm nợ</button>
+                  </div>
+                  <div id="debtsManagementList" class="settings-list"></div>
+                </div>
+
+                <div class="sub-box" style="margin-top:12px;">
+                  <div class="card-header-simple">
+                    <strong>Bạn bè còn thiếu</strong>
+                    <button type="button" class="btn-primary-sm" id="btnManageAddReceivable" style="background:var(--accent-amber);">+ Thêm</button>
+                  </div>
+                  <div id="receivablesManagementList" class="settings-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- NHÓM 2: ĐỒNG BỘ GOOGLE DRIVE & DỮ LIỆU -->
+        <div class="settings-accordion-card">
+          <div class="acc-item" data-acc="drive">
+            <button type="button" class="acc-trigger" aria-expanded="false">
+              <span class="acc-left">
+                <span class="acc-icon">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+                </span>
+                <span class="acc-text">
+                  <span class="acc-title">Đồng bộ Google Drive</span>
+                  <span class="acc-sub" id="accDriveSub">Tự sao lưu 2 ngày/lần • Giữ 5 bản</span>
+                </span>
+              </span>
+              <span class="acc-chevron">›</span>
             </button>
+            <div class="acc-panel">
+              <div class="acc-panel-inner">
+                <p class="card-desc">Dữ liệu lưu lên chính Google Drive cá nhân của bạn qua Apps Script (miễn phí, không giới hạn người dùng). Giữ tối đa 5 bản gần nhất.</p>
+                <label class="switch-row">
+                  <span>Tự động sao lưu mỗi 2 ngày</span>
+                  <input type="checkbox" id="driveAutoSyncToggle" class="ios-switch">
+                </label>
+                <div class="form-group" style="margin-top:10px;">
+                  <label for="driveScriptUrl">Link Web App (Google Apps Script)</label>
+                  <input type="url" id="driveScriptUrl" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+                </div>
+                <div class="form-group">
+                  <label for="driveScriptPin">Mã PIN bảo mật (khớp trong Script)</label>
+                  <input type="password" id="driveScriptPin" class="form-control" placeholder="VD: 1234">
+                </div>
+                <div class="drive-btn-row">
+                  <button type="button" class="btn-primary-sm" id="saveDriveConfigBtn" style="flex:1; padding:10px;">Lưu cấu hình</button>
+                  <button type="button" class="btn-secondary" id="syncDriveNowBtn" style="flex:1; padding:10px;">☁️ Sao lưu ngay</button>
+                </div>
+                <button type="button" class="btn-secondary" id="openDriveRestoreBtn" style="width:100%; margin-top:8px;">📥 Khôi phục bản sao lưu từ Drive</button>
+                <div class="drive-guide-box">
+                  <div class="drive-guide-head">
+                    <strong>Chưa có link Drive? (Làm 1 lần mất 2 phút)</strong>
+                    <button type="button" class="btn-link" id="copyGasScriptBtn">📋 Copy Script</button>
+                  </div>
+                  <ol class="drive-guide-steps">
+                    <li>Mở <strong>script.google.com</strong> → Tạo dự án mới.</li>
+                    <li>Bấm <strong>Copy Script</strong> ở trên, dán đè vào và sửa <code>SECRET_PIN</code>.</li>
+                    <li>Bấm <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Access: <em>Anyone</em>) → Copy link <code>/exec</code> dán vào ô trên.</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="acc-item" data-acc="manual-data">
+            <button type="button" class="acc-trigger" aria-expanded="false">
+              <span class="acc-left">
+                <span class="acc-icon">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </span>
+                <span class="acc-text">
+                  <span class="acc-title">Sao lưu thủ công &amp; Dữ liệu</span>
+                  <span class="acc-sub">Xuất JSON, Excel (CSV) hoặc đặt lại</span>
+                </span>
+              </span>
+              <span class="acc-chevron">›</span>
+            </button>
+            <div class="acc-panel">
+              <div class="acc-panel-inner">
+                <div class="btn-group-vertical">
+                  <button type="button" class="btn-secondary" id="exportJsonBtn">📥 Xuất file sao lưu (JSON)</button>
+                  <label class="btn-secondary file-upload-label">
+                    📤 Nhập khôi phục dữ liệu (JSON)
+                    <input type="file" id="importJsonInput" accept=".json" style="display:none;">
+                  </label>
+                  <button type="button" class="btn-secondary" id="exportCsvBtn">📊 Xuất báo cáo Excel (CSV)</button>
+                  <button type="button" class="btn-danger-outline" id="resetDataBtn" style="margin-top:6px;">⚠️ Xóa toàn bộ dữ liệu &amp; Đặt lại</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-header-simple">
-            <h3>Hạn mức chi tiêu tháng</h3>
-            <button type="button" class="btn-primary-sm" id="btnOpenBudgetModal">Chỉnh sửa</button>
+        <!-- THẺ BẢO VỆ DỮ LIỆU GIỐNG ẢNH MẪU FLO -->
+        <div class="settings-trust-card">
+          <div class="trust-icon" aria-hidden="true">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#0d9488"/>
+              <path d="M9 12.2L11.2 14.4L15.5 9.8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </div>
-          <p class="card-desc" id="settingsBudgetDisplay">Chưa đặt hạn mức hàng tháng.</p>
-        </div>
-
-        <div class="card">
-          <div class="card-header-simple">
-            <h3>Tùy chỉnh danh mục</h3>
-            <button type="button" class="btn-primary-sm" id="btnAddCategory">+ Thêm</button>
+          <div class="trust-content">
+            <h3>Dữ liệu của bạn luôn được bảo vệ</h3>
+            <p>Mọi chi tiêu được lưu 100% offline trên thiết bị. Nếu bật đồng bộ, bản sao lưu sẽ được gửi thẳng về Google Drive riêng của bạn — không qua máy chủ trung gian.</p>
           </div>
-          <div class="segmented-control compact" id="catSettingsSegment" style="margin-bottom:12px;">
-            <button type="button" class="seg-btn active" data-cattype="EXPENSE">Chi tiêu</button>
-            <button type="button" class="seg-btn" data-cattype="INCOME">Thu nhập</button>
-          </div>
-          <div id="categoriesManagementList" class="settings-list"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header-simple">
-            <h3>Quản lý nguồn tiền (Ví)</h3>
-            <button type="button" class="btn-primary-sm" id="btnManageAddWallet">+ Thêm ví</button>
-          </div>
-          <div id="walletsManagementList" class="settings-list"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header-simple">
-            <h3>Quản lý khoản nợ</h3>
-            <button type="button" class="btn-primary-sm" id="btnManageAddDebt" style="background:var(--accent-red);">+ Thêm nợ</button>
-          </div>
-          <div id="debtsManagementList" class="settings-list"></div>
-        </div>
-
-        <div class="card">
-          <h3>Sao lưu & Khôi phục dữ liệu</h3>
-          <p class="card-desc">Dữ liệu lưu 100% offline trên thiết bị. Hãy xuất sao lưu định kỳ để an toàn tuyệt đối.</p>
-          <div class="btn-group-vertical">
-            <button type="button" class="btn-secondary" id="exportJsonBtn">📥 Xuất file sao lưu (JSON)</button>
-            <label class="btn-secondary file-upload-label">
-              📤 Nhập khôi phục dữ liệu (JSON)
-              <input type="file" id="importJsonInput" accept=".json" style="display:none;">
-            </label>
-            <button type="button" class="btn-secondary" id="exportCsvBtn">📊 Xuất báo cáo Excel (CSV)</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Thông tin ứng dụng</h3>
-          <p class="card-desc">Sổ Chi Tiêu v2.0 • 100% Offline, không quảng cáo.<br>Hỗ trợ ghi nhanh 3 chạm, Kế hoạch ưu tiên Nợ & Mục tiêu.</p>
-          <button type="button" class="btn-danger-outline" id="resetDataBtn">⚠️ Xóa toàn bộ dữ liệu & Đặt lại</button>
         </div>
       </section>
 
@@ -450,6 +640,22 @@
             <input type="hidden" id="txCategory" value="">
           </div>
 
+          <!-- CHO BẠN BÈ MƯỢN (HIỆN KHI CHỌN DANH MỤC CHO MƯỢN) -->
+          <div class="form-group hidden" id="groupLendFriend">
+            <label for="txFriendName">Cho ai mượn?</label>
+            <div class="friend-chips" id="txFriendChips"></div>
+            <input type="text" id="txFriendName" class="form-control" placeholder="VD: Minh, Hùng, Tuấn...">
+          </div>
+
+          <!-- BẠN TRẢ NỢ (HIỆN KHI CHỌN DANH MỤC BẠN TRẢ NỢ) -->
+          <div class="form-group hidden" id="groupFriendRepay">
+            <div class="amount-header-row">
+              <label for="txRepayTarget">Bạn nào trả tiền?</label>
+              <button type="button" class="btn-subtle" id="btnFriendPayFull" style="padding:3px 9px; font-size:11px;">Trả hết</button>
+            </div>
+            <select id="txRepayTarget" class="form-control"></select>
+          </div>
+
           <!-- NGÀY + GHI CHÚ -->
           <div class="form-group">
             <div class="amount-header-row">
@@ -464,7 +670,8 @@
 
           <div class="form-group">
             <label for="txNote">Ghi chú (tuỳ chọn)</label>
-            <input type="text" id="txNote" class="form-control" placeholder="VD: Cơm trưa, Đổ xăng, Mua dây...">
+            <input type="text" id="txNote" class="form-control" placeholder="VD: Cơm gà, Đổ xăng, Thay nhớt...">
+            <div class="note-chips hidden" id="txNoteChips"></div>
           </div>
 
           <div class="modal-actions-wrapper">
@@ -772,14 +979,16 @@
       </div>
     </div>
 
-    <!-- MODAL 8: THÊM DANH MỤC TÙY CHỈNH -->
+    <!-- MODAL 8: THÊM / SỬA DANH MỤC TÙY CHỈNH -->
     <div id="categoryModal" class="modal-overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
-          <h2>Thêm Danh Mục Mới</h2>
+          <h2 id="catModalTitle">Thêm Danh Mục Mới</h2>
           <button type="button" class="close-modal-btn" id="closeCatModalBtn">✕</button>
         </div>
         <form id="categoryForm" class="modal-form">
+          <input type="hidden" id="catEditIndex" value="">
+          <input type="hidden" id="catEditOldType" value="">
           <div class="form-group">
             <label for="catTypeSelect">Loại danh mục</label>
             <select id="catTypeSelect" class="form-control">
@@ -789,29 +998,84 @@
           </div>
           <div class="form-group">
             <label for="catNameInput">Tên danh mục</label>
-            <input type="text" id="catNameInput" class="form-control" placeholder="VD: Trà sữa, Linh kiện, Học tập..." required>
+            <input type="text" id="catNameInput" class="form-control" placeholder="VD: Ăn uống, Phòng trọ, Hẹn hò..." required>
           </div>
           <div class="form-group">
             <label>Biểu tượng</label>
             <div class="icon-picker" id="catIconPicker">
               <button type="button" class="icon-opt active" data-icon="☕">☕</button>
               <button type="button" class="icon-opt" data-icon="🍜">🍜</button>
-              <button type="button" class="icon-opt" data-icon="🔩">🔩</button>
-              <button type="button" class="icon-opt" data-icon="📚">📚</button>
-              <button type="button" class="icon-opt" data-icon="🎮">🎮</button>
+              <button type="button" class="icon-opt" data-icon="🏠">🏠</button>
+              <button type="button" class="icon-opt" data-icon="💞">💞</button>
+              <button type="button" class="icon-opt" data-icon="📱">📱</button>
               <button type="button" class="icon-opt" data-icon="⛽">⛽</button>
               <button type="button" class="icon-opt" data-icon="🛒">🛒</button>
+              <button type="button" class="icon-opt" data-icon="🔩">🔩</button>
               <button type="button" class="icon-opt" data-icon="⚡">⚡</button>
               <button type="button" class="icon-opt" data-icon="🎁">🎁</button>
               <button type="button" class="icon-opt" data-icon="💼">💼</button>
+              <button type="button" class="icon-opt" data-icon="🤝">🤝</button>
             </div>
             <input type="hidden" id="catSelectedIcon" value="☕">
           </div>
           <div class="modal-actions">
             <button type="button" class="btn-cancel" id="cancelCatBtn">Hủy</button>
-            <button type="submit" class="btn-save">Thêm Danh Mục</button>
+            <button type="submit" class="btn-save" id="saveCatBtn">Lưu Danh Mục</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- MODAL 9: THÊM / SỬA KHOẢN BẠN BÈ CÒN THIẾU -->
+    <div id="receivableModal" class="modal-overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 id="receivableModalTitle">Thêm Khoản Cho Mượn Cũ</h2>
+          <button type="button" class="close-modal-btn" id="closeReceivableModalBtn">✕</button>
+        </div>
+        <form id="receivableForm" class="modal-form">
+          <input type="hidden" id="receivableEditId" value="">
+          <div class="form-group">
+            <label for="receivableName">Tên người mượn</label>
+            <input type="text" id="receivableName" class="form-control" placeholder="VD: Minh, Hùng..." required>
+          </div>
+          <div class="form-group">
+            <label for="receivableAmount">Số tiền còn thiếu (gõ 500 = 500k)</label>
+            <input type="text" id="receivableAmount" class="form-control" placeholder="VD: 500" inputmode="decimal" required>
+            <div class="smart-amount-preview" id="receivableAmountPreview">Thành tiền: <strong>0 ₫</strong></div>
+          </div>
+          <div class="form-group hidden" id="receivableOriginalGroup">
+            <label for="receivableOriginalAmount">Tổng tiền đã cho mượn</label>
+            <input type="text" id="receivableOriginalAmount" class="form-control" placeholder="VD: 500" inputmode="decimal">
+            <div class="smart-amount-preview" id="receivableOriginalPreview">Thành tiền: <strong>0 ₫</strong></div>
+          </div>
+          <div class="form-group">
+            <label for="receivableNote">Ghi chú</label>
+            <input type="text" id="receivableNote" class="form-control" placeholder="VD: Hẹn cuối tháng trả...">
+          </div>
+          <div class="modal-actions-wrapper">
+            <div class="modal-actions">
+              <button type="button" class="btn-cancel" id="cancelReceivableBtn">Hủy</button>
+              <button type="submit" class="btn-save" style="background:var(--accent-amber);">Lưu Khoản Cho Mượn</button>
+            </div>
+            <button type="button" class="btn-danger-outline hidden" id="deleteReceivableBtn" style="margin-top:10px;">🗑️ Xóa khoản này</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL 10: KHÔI PHỤC TỪ GOOGLE DRIVE -->
+    <div id="driveRestoreModal" class="modal-overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2>Khôi Phục Từ Google Drive</h2>
+          <button type="button" class="close-modal-btn" id="closeDriveRestoreBtn">✕</button>
+        </div>
+        <p class="card-desc">Chọn 1 trong 5 bản sao lưu gần nhất trên Google Drive của bạn để khôi phục:</p>
+        <div id="driveBackupsList" class="settings-list" style="margin-bottom:14px;"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" id="cancelDriveRestoreBtn">Đóng</button>
+        </div>
       </div>
     </div>
 
@@ -834,6 +1098,7 @@
   <!-- CUSTOM iOS TOAST -->
   <div id="iosToast" class="ios-toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=2.11-ios"></script>
+  <script src="app.js?v=3.0-ios"></script>
 </body>
 </html>
+

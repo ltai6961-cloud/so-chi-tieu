@@ -1,9 +1,13 @@
-// SỔ CHI TIÊU v2.0 - ĐA VÍ, KẾ HOẠCH ƯU TIÊN NỢ & MỤC TIÊU
+// SỔ CHI TIÊU v3.0 - ĐA VÍ, KẾ HOẠCH ƯU TIÊN, CHO BẠN MƯỢN & ĐỒNG BỘ GOOGLE DRIVE
 
 const STORAGE_KEY = "SO_CHI_TIEU_MULTI_WALLET_V2";
 const THEME_KEY = "SO_CHI_TIEU_THEME";
 const PRESET_KEY = "SO_CHI_TIEU_PRESET";
 const HIDE_BAL_KEY = "SO_CHI_TIEU_HIDE_BAL";
+const DRIVE_SYNC_KEY = "SO_CHI_TIEU_DRIVE_SYNC";
+const AUTO_SYNC_INTERVAL_MS = 48 * 60 * 60 * 1000; // 2 ngày
+const CAT_LEND = "Cho mượn";
+const CAT_REPAY_FRIEND = "Bạn trả nợ";
 const IDB_NAME = "SoChiTieuNativeDB";
 const IDB_STORE = "app_state";
 
@@ -71,6 +75,7 @@ const DEFAULT_DATA = {
     { id: "d_momo", name: "Ví Trả Sau MoMo", amount: 1500000, originalAmount: 2000000, note: "Hạn ngày 10 hàng tháng", icon: "svg:phone" },
     { id: "d_anh", name: "Nợ Anh", amount: 1000000, originalAmount: 1000000, note: "Mượn tiền sửa xe", icon: "svg:user" }
   ],
+  receivables: [],
   goals: [
     { id: "g_travel", name: "Du lịch cuối kỳ", targetAmount: 1000000, currentAmount: 250000, savedFromWallets: 250000, icon: "svg:plane", color: "#3b82f6", deadline: "", note: "Mỗi tuần để dành 100k" },
     { id: "g_printer", name: "Mua máy in", targetAmount: 3000000, currentAmount: 500000, savedFromWallets: 500000, icon: "svg:printer", color: "#8b5cf6", deadline: "", note: "Phục vụ học tập & đồ án" }
@@ -81,18 +86,19 @@ const DEFAULT_DATA = {
   categories: {
     EXPENSE: [
       { name: "Ăn uống", icon: "🍜" },
-      { name: "Cafe & Trà sữa", icon: "☕" },
-      { name: "Xăng xe", icon: "⛽" },
-      { name: "Học tập & Linh kiện", icon: "🔩" },
+      { name: "Phòng trọ & Điện nước", icon: "🏠" },
+      { name: "Xăng & Xe", icon: "⛽" },
+      { name: "5G & Internet", icon: "📱" },
+      { name: "Hẹn hò", icon: "💞" },
       { name: "Mua sắm", icon: "🛒" },
-      { name: "Thuê nhà & Điện nước", icon: "⚡" },
-      { name: "Giải trí", icon: "🎮" },
+      { name: "Cho mượn", icon: "🤝" },
       { name: "Chi phí khác", icon: "📦" }
     ],
     INCOME: [
       { name: "Lương / Làm thêm", icon: "💼" },
       { name: "Gia đình chu cấp", icon: "🏠" },
       { name: "Thưởng / Dự án", icon: "🎁" },
+      { name: "Bạn trả nợ", icon: "🤝" },
       { name: "Thu nhập khác", icon: "💵" }
     ]
   },
@@ -125,6 +131,7 @@ const DEFAULT_DATA = {
 let state = {
   wallets: [],
   debts: [],
+  receivables: [],
   goals: [],
   priorityOrder: [],
   monthlyBudget: 0,
@@ -135,7 +142,8 @@ let state = {
   previousTab: "tab-dashboard",
   planFilter: "ALL",
   catSettingsType: "EXPENSE",
-  reportDate: new Date()
+  reportDate: new Date(),
+  quarterYear: new Date().getFullYear()
 };
 
 // ==========================================
@@ -220,18 +228,34 @@ function normalizeState(parsed) {
       }))
     : [];
 
+  state.receivables = Array.isArray(parsed.receivables)
+    ? parsed.receivables.map(r => {
+        const amt = Math.max(0, Number(r.amount || 0));
+        const orig = Math.max(amt, Number(r.originalAmount || amt));
+        return { ...r, icon: r.icon || "svg:user", amount: amt, originalAmount: orig };
+      })
+    : [];
+
   state.monthlyBudget = Math.max(0, Number(parsed.monthlyBudget || 0));
   state.lastWalletId = parsed.lastWalletId || state.wallets[0].id;
 
   const defCats = cloneDefault(DEFAULT_DATA.categories);
   state.categories = {
     EXPENSE: (parsed.categories && Array.isArray(parsed.categories.EXPENSE) && parsed.categories.EXPENSE.length > 0)
-      ? parsed.categories.EXPENSE
+      ? [...parsed.categories.EXPENSE]
       : defCats.EXPENSE,
     INCOME: (parsed.categories && Array.isArray(parsed.categories.INCOME) && parsed.categories.INCOME.length > 0)
-      ? parsed.categories.INCOME
+      ? [...parsed.categories.INCOME]
       : defCats.INCOME
   };
+
+  // Đảm bảo luôn có danh mục Cho mượn & Bạn trả nợ cho người dùng cũ
+  if (!state.categories.EXPENSE.some(c => c.name === CAT_LEND)) {
+    state.categories.EXPENSE.push({ name: CAT_LEND, icon: "🤝" });
+  }
+  if (!state.categories.INCOME.some(c => c.name === CAT_REPAY_FRIEND)) {
+    state.categories.INCOME.push({ name: CAT_REPAY_FRIEND, icon: "🤝" });
+  }
 
   state.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
   state.priorityOrder = Array.isArray(parsed.priorityOrder) ? parsed.priorityOrder : [];
@@ -241,6 +265,7 @@ function normalizeState(parsed) {
 function syncPriorityOrder() {
   const validKeys = new Set([
     ...state.debts.map(d => `debt:${d.id}`),
+    ...state.receivables.map(r => `rec:${r.id}`),
     ...state.goals.map(g => `goal:${g.id}`)
   ]);
   const nextOrder = state.priorityOrder.filter(k => validKeys.has(k));
@@ -249,6 +274,16 @@ function syncPriorityOrder() {
   // New debts default ahead of goals
   state.debts.forEach(d => {
     const key = `debt:${d.id}`;
+    if (!existing.has(key)) {
+      const firstGoalIdx = nextOrder.findIndex(k => k.startsWith("goal:"));
+      if (firstGoalIdx >= 0) nextOrder.splice(firstGoalIdx, 0, key);
+      else nextOrder.push(key);
+      existing.add(key);
+    }
+  });
+
+  state.receivables.forEach(r => {
+    const key = `rec:${r.id}`;
     if (!existing.has(key)) {
       const firstGoalIdx = nextOrder.findIndex(k => k.startsWith("goal:"));
       if (firstGoalIdx >= 0) nextOrder.splice(firstGoalIdx, 0, key);
@@ -296,6 +331,7 @@ function getPersistPayload() {
   return {
     wallets: state.wallets,
     debts: state.debts,
+    receivables: state.receivables,
     goals: state.goals,
     priorityOrder: state.priorityOrder,
     monthlyBudget: state.monthlyBudget,
@@ -494,6 +530,10 @@ function getTotalDebts() {
   return state.debts.reduce((sum, d) => sum + Number(d.amount || 0), 0);
 }
 
+function getTotalReceivables() {
+  return state.receivables.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+}
+
 function getTotalNetWorth() {
   return getTotalWalletAssets() + getTotalGoalSavedFromWallets() - getTotalDebts();
 }
@@ -506,8 +546,8 @@ function getMonthlyTotals(year, month) {
     const [y, m] = tx.date.split("-").map(Number);
     if (y === year && m === month) {
       const amt = Number(tx.amount || 0);
-      if (tx.type === "INCOME") income += amt;
-      if (tx.type === "EXPENSE") expense += amt;
+      if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) income += amt;
+      if (tx.type === "EXPENSE" && !tx.isLoanOut && tx.category !== CAT_LEND) expense += amt;
     }
   });
   return { income, expense };
@@ -519,6 +559,14 @@ function getDebtProgress(debt) {
   const paid = Math.max(0, orig - Number(debt.amount || 0));
   const pct = Math.min(100, Math.round((paid / orig) * 100));
   return { paid, orig, pct };
+}
+
+function getReceivableProgress(rec) {
+  const orig = Math.max(Number(rec.originalAmount || rec.amount || 0), Number(rec.amount || 0));
+  if (orig <= 0) return { collected: 0, orig: 0, pct: 100 };
+  const collected = Math.max(0, orig - Number(rec.amount || 0));
+  const pct = Math.min(100, Math.round((collected / orig) * 100));
+  return { collected, orig, pct };
 }
 
 function getGoalProgress(goal) {
@@ -541,6 +589,13 @@ function getOrderedPlanItems() {
       if (!debt) return;
       const item = { kind: "DEBT", key, id: debt.id, data: debt };
       if (debt.amount <= 0) completed.push(item);
+      else active.push(item);
+    } else if (key.startsWith("rec:")) {
+      const id = key.slice(4);
+      const rec = state.receivables.find(r => r.id === id);
+      if (!rec) return;
+      const item = { kind: "RECEIVABLE", key, id: rec.id, data: rec };
+      if (rec.amount <= 0) completed.push(item);
       else active.push(item);
     } else if (key.startsWith("goal:")) {
       const id = key.slice(5);
@@ -593,7 +648,9 @@ function renderAll() {
   renderSettingsCategories();
   renderSettingsWallets();
   renderSettingsDebts();
+  renderSettingsReceivables();
   populateDropdowns();
+  updateDriveSyncUI();
 }
 
 function updateHeaderMonth() {
@@ -627,6 +684,8 @@ function renderDashboard() {
 
   document.getElementById("totalWalletAssets").textContent = maskOrFormat(totalAssets);
   document.getElementById("totalGoalSaved").textContent = maskOrFormat(totalGoalSaved);
+  const recEl = document.getElementById("totalReceivables");
+  if (recEl) recEl.textContent = maskOrFormat(getTotalReceivables());
   document.getElementById("totalDebts").textContent = maskOrFormat(totalDebts);
 
   const now = new Date();
@@ -737,6 +796,58 @@ function createPriorityCardElement(item, rank, options = {}) {
       card.querySelector(".btn-up").addEventListener("click", () => movePriorityItem(item.key, "up", state.planFilter));
       card.querySelector(".btn-down").addEventListener("click", () => movePriorityItem(item.key, "down", state.planFilter));
     }
+  } else if (item.kind === "RECEIVABLE") {
+    const r = item.data;
+    const { collected, orig, pct } = getReceivableProgress(r);
+    card.className = "priority-card is-receivable";
+    card.innerHTML = `
+      <div class="priority-card-top">
+        <div class="priority-left">
+          <span class="priority-rank">#${rank}</span>
+          ${renderIconHtml(r.icon || "svg:user")}
+          <div class="priority-title-wrap">
+            <div class="priority-name">${escapeHtml(r.name)}</div>
+            <div class="priority-sub">
+              <span class="type-badge receivable">Bạn thiếu</span>
+              <span>${r.note ? escapeHtml(r.note) : "Đang cho mượn"}</span>
+            </div>
+          </div>
+        </div>
+        <div class="priority-right">
+          <span class="priority-pct receivable">${pct}%</span>
+        </div>
+      </div>
+      <div class="priority-progress-row">
+        <div class="progress-track">
+          <div class="progress-fill amber" style="width: ${pct}%;"></div>
+        </div>
+        <div class="priority-amounts">
+          <span>Đã thu: <strong>${formatCurrency(collected)}</strong></span>
+          <span>Còn thiếu: <strong class="text-amber">${formatCurrency(r.amount)}</strong> / ${formatCurrency(orig)}</span>
+        </div>
+      </div>
+      <div class="priority-actions">
+        <div class="priority-btn-group">
+          <button type="button" class="btn-chip-action collect">Thu hồi</button>
+          ${showReorder ? `<button type="button" class="btn-chip-action edit">Sửa</button>` : ""}
+        </div>
+        ${showReorder ? `
+          <div class="reorder-group">
+            <button type="button" class="btn-order btn-up" ${isFirst ? "disabled" : ""} title="Tăng ưu tiên">↑</button>
+            <button type="button" class="btn-order btn-down" ${isLast ? "disabled" : ""} title="Giảm ưu tiên">↓</button>
+          </div>
+        ` : ""}
+      </div>
+    `;
+
+    card.querySelector(".btn-chip-action.collect").addEventListener("click", () => {
+      openTxModal("INCOME", { category: CAT_REPAY_FRIEND, receivableId: r.id });
+    });
+    if (showReorder) {
+      card.querySelector(".btn-chip-action.edit").addEventListener("click", () => openEditReceivableModal(r.id));
+      card.querySelector(".btn-up").addEventListener("click", () => movePriorityItem(item.key, "up", state.planFilter));
+      card.querySelector(".btn-down").addEventListener("click", () => movePriorityItem(item.key, "down", state.planFilter));
+    }
   } else {
     const g = item.data;
     const { current, target, pct } = getGoalProgress(g);
@@ -812,8 +923,15 @@ function renderDashboardPriority() {
 
   active.slice(0, 3).forEach((item, idx) => {
     const isDebt = item.kind === "DEBT";
-    const pct = isDebt ? getDebtProgress(item.data).pct : getGoalProgress(item.data).pct;
-    const tagText = isDebt ? "Nợ" : "Mục tiêu";
+    const isRec = item.kind === "RECEIVABLE";
+    const pct = isDebt
+      ? getDebtProgress(item.data).pct
+      : isRec
+        ? getReceivableProgress(item.data).pct
+        : getGoalProgress(item.data).pct;
+    const tagText = isDebt ? "Nợ" : isRec ? "Bạn thiếu" : "Mục tiêu";
+    const pctClass = isDebt ? "text-danger" : isRec ? "text-amber" : "";
+    const fillClass = isDebt ? "danger" : isRec ? "amber" : "";
 
     const row = document.createElement("div");
     row.className = "priority-mini-row";
@@ -824,10 +942,10 @@ function renderDashboardPriority() {
           <span class="priority-mini-name">${escapeHtml(item.data.name)}</span>
           <span class="priority-mini-tag">• ${tagText}</span>
         </div>
-        <span class="priority-mini-pct ${isDebt ? "text-danger" : ""}">${pct}%</span>
+        <span class="priority-mini-pct ${pctClass}">${pct}%</span>
       </div>
       <div class="progress-track micro">
-        <div class="progress-fill ${isDebt ? "danger" : ""}" style="width: ${pct}%;"></div>
+        <div class="progress-fill ${fillClass}" style="width: ${pct}%;"></div>
       </div>
     `;
     row.addEventListener("click", () => switchTab("tab-plan"));
@@ -886,6 +1004,19 @@ function renderPlanTab() {
           <button type="button" class="btn-icon-danger" title="Xóa khỏi lịch sử">🗑️</button>
         `;
         row.querySelector("button").addEventListener("click", () => deleteDebt(d.id));
+      } else if (item.kind === "RECEIVABLE") {
+        const r = item.data;
+        row.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px;">
+            ${renderIconHtml(r.icon || "svg:user")}
+            <div>
+              <strong>${escapeHtml(r.name)}</strong>
+              <div style="font-size:11px; color:var(--accent-green);">Đã thu đủ 100% (${formatCurrency(r.originalAmount)})</div>
+            </div>
+          </div>
+          <button type="button" class="btn-icon-danger" title="Xóa khỏi lịch sử">🗑️</button>
+        `;
+        row.querySelector("button").addEventListener("click", () => deleteReceivable(r.id));
       } else {
         const g = item.data;
         row.innerHTML = `
@@ -945,9 +1076,16 @@ function renderAllTransactions() {
     if (searchKeyword) {
       const matchNote = (tx.note || "").toLowerCase().includes(searchKeyword);
       const matchCat = (tx.category || "").toLowerCase().includes(searchKeyword);
-      if (!matchNote && !matchCat) return false;
+      const matchFriend = (tx.friendName || "").toLowerCase().includes(searchKeyword);
+      if (!matchNote && !matchCat && !matchFriend) return false;
     }
-    if (filterType !== "ALL" && tx.type !== filterType) return false;
+    if (filterType === "LOAN_OUT") {
+      if (!tx.isLoanOut && tx.category !== CAT_LEND) return false;
+    } else if (filterType === "LOAN_REPAY") {
+      if (!tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) return false;
+    } else if (filterType !== "ALL" && tx.type !== filterType) {
+      return false;
+    }
     if (filterWalletId !== "ALL") {
       if (tx.type === "TRANSFER") {
         if (tx.fromWalletId !== filterWalletId && tx.toWalletId !== filterWalletId) return false;
@@ -1014,12 +1152,18 @@ function createTxCardElement(tx) {
     amtPrefix = "-";
     const w = state.wallets.find(item => item.id === tx.walletId);
     metaWallet = w ? w.name : "Ví";
+    if ((tx.isLoanOut || tx.category === CAT_LEND) && tx.friendName) {
+      title = `Cho ${tx.friendName} mượn`;
+    }
   } else if (tx.type === "INCOME") {
     icon = tx.categoryIcon || "🟢";
     amtClass = "income";
     amtPrefix = "+";
     const w = state.wallets.find(item => item.id === tx.walletId);
     metaWallet = w ? w.name : "Ví";
+    if ((tx.isLoanRepay || tx.category === CAT_REPAY_FRIEND) && tx.friendName) {
+      title = `${tx.friendName} trả nợ`;
+    }
   } else if (tx.type === "TRANSFER") {
     icon = SVG_ICONS.transfer;
     amtClass = "transfer";
@@ -1101,8 +1245,9 @@ function renderReports() {
     const [y, m] = tx.date.split("-").map(Number);
     if (y === rYear && m === rMonth) {
       const amt = Number(tx.amount || 0);
-      if (tx.type === "INCOME") totalInc += amt;
-      else if (tx.type === "EXPENSE") {
+      if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) {
+        totalInc += amt;
+      } else if (tx.type === "EXPENSE" && !tx.isLoanOut && tx.category !== CAT_LEND) {
         totalExp += amt;
         const cName = tx.category || "Khác";
         catExpenses[cName] = (catExpenses[cName] || 0) + amt;
@@ -1120,6 +1265,113 @@ function renderReports() {
 
   drawDonutChart(catExpenses, totalExp);
   renderWalletExpenseBreakdown(walletExpenses, totalExp);
+  drawQuarterlyBarChart();
+}
+
+function drawQuarterlyBarChart() {
+  const canvas = document.getElementById("quarterlyBarChart");
+  const listEl = document.getElementById("quarterSummaryList");
+  const yearLabel = document.getElementById("quarterYearLabel");
+  if (!canvas || !listEl) return;
+
+  const year = state.quarterYear || new Date().getFullYear();
+  if (yearLabel) yearLabel.textContent = String(year);
+
+  const quarters = [
+    { label: "Quý 1", sub: "T1–T3", inc: 0, exp: 0 },
+    { label: "Quý 2", sub: "T4–T6", inc: 0, exp: 0 },
+    { label: "Quý 3", sub: "T7–T9", inc: 0, exp: 0 },
+    { label: "Quý 4", sub: "T10–T12", inc: 0, exp: 0 }
+  ];
+
+  state.transactions.forEach(tx => {
+    if (!tx.date) return;
+    const [y, m] = tx.date.split("-").map(Number);
+    if (y !== year || m < 1 || m > 12) return;
+    const qIdx = Math.floor((m - 1) / 3);
+    const amt = Number(tx.amount || 0);
+    if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) {
+      quarters[qIdx].inc += amt;
+    } else if (tx.type === "EXPENSE" && !tx.isLoanOut && tx.category !== CAT_LEND) {
+      quarters[qIdx].exp += amt;
+    }
+  });
+
+  const w = Math.min(340, (canvas.parentElement?.clientWidth || 340) - 8);
+  const h = 185;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const isDark = document.body.getAttribute("data-theme") === "dark";
+  const maxVal = Math.max(100000, ...quarters.flatMap(q => [q.inc, q.exp]));
+  const padTop = 18;
+  const padBottom = 26;
+  const padLeft = 10;
+  const padRight = 10;
+  const chartH = h - padTop - padBottom;
+  const slotW = (w - padLeft - padRight) / 4;
+
+  // Gridlines
+  ctx.strokeStyle = isDark ? "rgba(148,163,184,0.14)" : "rgba(15,23,42,0.07)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const gy = padTop + (chartH / 3) * i;
+    ctx.beginPath();
+    ctx.moveTo(padLeft, gy);
+    ctx.lineTo(w - padRight, gy);
+    ctx.stroke();
+  }
+
+  const barW = Math.min(18, Math.max(10, slotW * 0.24));
+  const gap = 5;
+
+  const drawBar = (x, y, bw, bh, color) => {
+    if (bh <= 0) return;
+    ctx.fillStyle = color;
+    const r = Math.min(4, bw / 2, bh);
+    if (ctx.roundRect) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, bw, bh, [r, r, 0, 0]);
+      ctx.fill();
+    } else {
+      ctx.fillRect(x, y, bw, bh);
+    }
+  };
+
+  quarters.forEach((q, idx) => {
+    const cx = padLeft + slotW * idx + slotW / 2;
+    const incH = (q.inc / maxVal) * chartH;
+    const expH = (q.exp / maxVal) * chartH;
+
+    drawBar(cx - barW - gap / 2, padTop + chartH - incH, barW, incH, isDark ? "#34d399" : "#10b981");
+    drawBar(cx + gap / 2, padTop + chartH - expH, barW, expH, isDark ? "#fb7185" : "#ef4444");
+
+    ctx.fillStyle = isDark ? "#cbd5e1" : "#475569";
+    ctx.font = "700 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`Q${idx + 1}`, cx, h - 7);
+  });
+
+  listEl.innerHTML = "";
+  quarters.forEach(q => {
+    const row = document.createElement("div");
+    row.className = "quarter-row";
+    row.innerHTML = `
+      <span class="quarter-row-name">${q.label} <small style="font-weight:500; color:var(--text-secondary);">(${q.sub})</small></span>
+      <span class="quarter-row-vals">
+        <span class="text-success">+${formatCurrency(q.inc)}</span>
+        <span class="text-danger">-${formatCurrency(q.exp)}</span>
+      </span>
+    `;
+    listEl.appendChild(row);
+  });
 }
 
 function drawDonutChart(catExpenses, totalExp) {
@@ -1241,24 +1493,65 @@ function renderSettingsCategories() {
   const list = state.categories[state.catSettingsType] || [];
 
   list.forEach((cat, idx) => {
+    const isProtected = cat.name === CAT_LEND || cat.name === CAT_REPAY_FRIEND;
     const item = document.createElement("div");
     item.className = "settings-item";
     item.innerHTML = `
       <div><strong>${cat.icon} ${escapeHtml(cat.name)}</strong></div>
-      <button type="button" class="btn-icon-danger" title="Xóa danh mục">🗑️</button>
+      <div class="settings-item-actions">
+        ${isProtected ? `<span style="font-size:11px; color:var(--text-muted);">Mặc định</span>` : `
+          <button type="button" class="btn-subtle btn-edit-cat">Sửa</button>
+          <button type="button" class="btn-icon-danger btn-del-cat" title="Xóa danh mục">🗑️</button>
+        `}
+      </div>
     `;
-    item.querySelector("button").addEventListener("click", async () => {
-      if (list.length <= 1) {
-        showToast("Cần giữ lại ít nhất 1 danh mục!", "error");
-        return;
-      }
-      if (await showConfirm("Xóa danh mục", `Bạn có chắc muốn xóa danh mục "${cat.name}"?`, "Xóa", true)) {
-        list.splice(idx, 1);
-        saveState();
-        renderAll();
-        showToast("Đã xóa danh mục", "success");
-      }
-    });
+    if (!isProtected) {
+      item.querySelector(".btn-edit-cat").addEventListener("click", () => openEditCategoryModal(state.catSettingsType, idx));
+      item.querySelector(".btn-del-cat").addEventListener("click", async () => {
+        if (list.length <= 1) {
+          showToast("Cần giữ lại ít nhất 1 danh mục!", "error");
+          return;
+        }
+        if (await showConfirm("Xóa danh mục", `Bạn có chắc muốn xóa danh mục "${cat.name}"?`, "Xóa", true)) {
+          list.splice(idx, 1);
+          saveState();
+          renderAll();
+          showToast("Đã xóa danh mục", "success");
+        }
+      });
+    }
+    container.appendChild(item);
+  });
+}
+
+function renderSettingsReceivables() {
+  const container = document.getElementById("receivablesManagementList");
+  if (!container) return;
+  container.innerHTML = "";
+
+  if (state.receivables.length === 0) {
+    container.innerHTML = `<div style="font-size:12px; color:var(--text-secondary);">Chưa có ai đang thiếu tiền.</div>`;
+    return;
+  }
+
+  state.receivables.forEach(r => {
+    const item = document.createElement("div");
+    item.className = "settings-item";
+    item.innerHTML = `
+      <div style="display:flex; align-items:center; gap:10px;">
+        ${renderIconHtml(r.icon || "svg:user")}
+        <div>
+          <strong style="color:var(--accent-amber);">${escapeHtml(r.name)}</strong>
+          <div style="font-size:12px; color:var(--text-secondary);">Còn thiếu: ${formatCurrency(r.amount)} / ${formatCurrency(r.originalAmount)}</div>
+        </div>
+      </div>
+      <div class="settings-item-actions">
+        <button type="button" class="btn-subtle btn-edit-rec">Sửa</button>
+        <button type="button" class="btn-icon-danger btn-del-rec">🗑️</button>
+      </div>
+    `;
+    item.querySelector(".btn-edit-rec").addEventListener("click", () => openEditReceivableModal(r.id));
+    item.querySelector(".btn-del-rec").addEventListener("click", () => deleteReceivable(r.id));
     container.appendChild(item);
   });
 }
@@ -1403,7 +1696,103 @@ function renderTxWalletChips(selectedId) {
   });
 }
 
-function renderTxCategoryGrid(type, selectedCatName) {
+function renderTxNoteChips(type, catName) {
+  const container = document.getElementById("txNoteChips");
+  const noteInput = document.getElementById("txNote");
+  if (!container || !noteInput) return;
+  container.innerHTML = "";
+
+  if (type !== "EXPENSE" && type !== "INCOME") {
+    container.classList.add("hidden");
+    return;
+  }
+
+  const freq = new Map();
+  state.transactions.forEach(t => {
+    if (t.type === type && t.category === catName && t.note && t.note.trim()) {
+      const n = t.note.trim();
+      const prev = freq.get(n) || { count: 0, latest: 0 };
+      freq.set(n, { count: prev.count + 1, latest: Math.max(prev.latest, t.createdAt || 0) });
+    }
+  });
+
+  const topNotes = [...freq.entries()]
+    .sort((a, b) => b[1].count - a[1].count || b[1].latest - a[1].latest)
+    .slice(0, 6)
+    .map(e => e[0]);
+
+  if (topNotes.length === 0) {
+    container.classList.add("hidden");
+    return;
+  }
+
+  container.classList.remove("hidden");
+  topNotes.forEach(text => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "quick-chip-pill";
+    chip.textContent = text;
+    chip.addEventListener("click", () => {
+      noteInput.value = text;
+      container.querySelectorAll(".quick-chip-pill").forEach(c => c.classList.remove("active"));
+      chip.classList.add("active");
+    });
+    container.appendChild(chip);
+  });
+}
+
+function renderTxFriendSection(type, catName, preselectReceivableId = null) {
+  const groupLend = document.getElementById("groupLendFriend");
+  const groupRepay = document.getElementById("groupFriendRepay");
+  const friendChips = document.getElementById("txFriendChips");
+  const friendInput = document.getElementById("txFriendName");
+  const repaySelect = document.getElementById("txRepayTarget");
+
+  if (groupLend) groupLend.classList.add("hidden");
+  if (groupRepay) groupRepay.classList.add("hidden");
+
+  if (type === "EXPENSE" && catName === CAT_LEND && groupLend) {
+    groupLend.classList.remove("hidden");
+    if (friendChips && friendInput) {
+      friendChips.innerHTML = "";
+      const names = [...new Set([
+        ...state.receivables.map(r => r.name),
+        ...state.transactions.filter(t => t.friendName).map(t => t.friendName)
+      ])].slice(0, 6);
+      names.forEach(name => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "quick-chip-pill";
+        chip.textContent = name;
+        chip.addEventListener("click", () => {
+          friendInput.value = name;
+          friendChips.querySelectorAll(".quick-chip-pill").forEach(c => c.classList.remove("active"));
+          chip.classList.add("active");
+        });
+        friendChips.appendChild(chip);
+      });
+    }
+  } else if (type === "INCOME" && catName === CAT_REPAY_FRIEND && groupRepay && repaySelect) {
+    groupRepay.classList.remove("hidden");
+    repaySelect.innerHTML = "";
+    const activeRecs = state.receivables.filter(r => r.amount > 0);
+    if (activeRecs.length === 0) {
+      repaySelect.innerHTML = `<option value="">-- Chưa có ai đang thiếu --</option>`;
+    } else {
+      activeRecs.forEach(r => {
+        const opt = document.createElement("option");
+        opt.value = r.id;
+        opt.textContent = `${r.name} (còn ${formatCurrency(r.amount)})`;
+        repaySelect.appendChild(opt);
+      });
+      if (preselectReceivableId) {
+        repaySelect.value = preselectReceivableId;
+      }
+    }
+  }
+}
+
+function renderTxCategoryGrid(type, selectedCatName, preselectReceivableId = null) {
   const container = document.getElementById("txCategoryGrid");
   const hiddenInput = document.getElementById("txCategory");
   if (!container || !hiddenInput) return;
@@ -1425,9 +1814,14 @@ function renderTxCategoryGrid(type, selectedCatName) {
       hiddenInput.value = cat.name;
       container.querySelectorAll(".cat-tile").forEach(t => t.classList.remove("active"));
       tile.classList.add("active");
+      renderTxNoteChips(type, cat.name);
+      renderTxFriendSection(type, cat.name);
     });
     container.appendChild(tile);
   });
+
+  renderTxNoteChips(type, activeName);
+  renderTxFriendSection(type, activeName, preselectReceivableId);
 }
 
 function syncDatePills(dateVal) {
@@ -1439,17 +1833,23 @@ function syncDatePills(dateVal) {
   });
 }
 
-function updateTxFormForType(type, selectedWalletId = null, selectedCat = null) {
+function updateTxFormForType(type, selectedWalletId = null, selectedCat = null, preselectReceivableId = null) {
   const groupSingle = document.getElementById("groupWalletSingle");
   const groupTransfer = document.getElementById("groupWalletTransfer");
   const groupPayDebt = document.getElementById("groupPayDebt");
   const groupCategory = document.getElementById("groupCategory");
+  const groupLend = document.getElementById("groupLendFriend");
+  const groupRepay = document.getElementById("groupFriendRepay");
+  const noteChips = document.getElementById("txNoteChips");
   const labelSingle = document.getElementById("labelWalletSingle");
 
   groupSingle.classList.add("hidden");
   groupTransfer.classList.add("hidden");
   groupPayDebt.classList.add("hidden");
   groupCategory.classList.add("hidden");
+  if (groupLend) groupLend.classList.add("hidden");
+  if (groupRepay) groupRepay.classList.add("hidden");
+  if (noteChips) noteChips.classList.add("hidden");
 
   if (type === "TRANSFER") {
     groupTransfer.classList.remove("hidden");
@@ -1460,7 +1860,7 @@ function updateTxFormForType(type, selectedWalletId = null, selectedCat = null) 
     groupCategory.classList.remove("hidden");
     labelSingle.textContent = type === "EXPENSE" ? "Trừ từ ví" : "Nhận vào ví";
     renderTxWalletChips(selectedWalletId);
-    renderTxCategoryGrid(type, selectedCat);
+    renderTxCategoryGrid(type, selectedCat, preselectReceivableId);
   }
 }
 
@@ -1485,7 +1885,7 @@ function openTxModal(type = "EXPENSE", initialData = {}) {
   });
 
   populateDropdowns();
-  updateTxFormForType(type);
+  updateTxFormForType(type, null, initialData.category || null, initialData.receivableId || null);
 
   if (type === "PAY_DEBT" && initialData.debtId) {
     document.getElementById("txDebtTarget").value = initialData.debtId;
@@ -1517,7 +1917,12 @@ async function openEditTxModal(tx) {
   });
 
   populateDropdowns();
-  updateTxFormForType(tx.type, tx.walletId, tx.category);
+  updateTxFormForType(tx.type, tx.walletId, tx.category, tx.receivableId || null);
+
+  if (tx.isLoanOut || tx.category === CAT_LEND) {
+    const fInput = document.getElementById("txFriendName");
+    if (fInput) fInput.value = tx.friendName || "";
+  }
 
   if (tx.amount % 1000 === 0) {
     setUnitMode("k");
@@ -1566,6 +1971,17 @@ function deleteTransactionWithRollback(txId) {
     if (g) {
       g.currentAmount += tx.amount;
       if (tx.returnToWallet !== false) g.savedFromWallets += tx.amount;
+    }
+  } else if (tx.isLoanOut && tx.receivableId) {
+    const r = state.receivables.find(item => item.id === tx.receivableId);
+    if (r) {
+      r.amount = Math.max(0, r.amount - tx.amount);
+      r.originalAmount = Math.max(r.amount, (r.originalAmount || 0) - tx.amount);
+    }
+  } else if (tx.isLoanRepay && tx.receivableId) {
+    const r = state.receivables.find(item => item.id === tx.receivableId);
+    if (r) {
+      r.amount += tx.amount;
     }
   }
 
@@ -1652,6 +2068,60 @@ async function deleteDebt(debtId) {
     renderAll();
     showToast("Đã xóa khoản nợ", "success");
   }
+}
+
+function openNewReceivableModal() {
+  document.getElementById("receivableModalTitle").textContent = "Thêm Khoản Cho Mượn Cũ";
+  document.getElementById("receivableEditId").value = "";
+  document.getElementById("receivableForm").reset();
+  document.getElementById("receivableOriginalGroup").classList.add("hidden");
+  document.getElementById("deleteReceivableBtn").classList.add("hidden");
+  document.getElementById("receivableAmountPreview").querySelector("strong").textContent = "0 ₫";
+  document.getElementById("receivableModal").classList.remove("hidden");
+}
+
+function openEditReceivableModal(recId) {
+  const r = state.receivables.find(item => item.id === recId);
+  if (!r) return;
+  document.getElementById("receivableModalTitle").textContent = "Sửa Khoản Cho Mượn";
+  document.getElementById("receivableEditId").value = r.id;
+  document.getElementById("receivableName").value = r.name;
+  document.getElementById("receivableAmount").value = toSmartInputValue(r.amount);
+  document.getElementById("receivableOriginalAmount").value = toSmartInputValue(r.originalAmount || r.amount);
+  document.getElementById("receivableOriginalGroup").classList.remove("hidden");
+  document.getElementById("deleteReceivableBtn").classList.remove("hidden");
+  document.getElementById("receivableNote").value = r.note || "";
+  document.getElementById("receivableAmountPreview").querySelector("strong").textContent = formatCurrency(r.amount);
+  document.getElementById("receivableOriginalPreview").querySelector("strong").textContent = formatCurrency(r.originalAmount || r.amount);
+  document.getElementById("receivableModal").classList.remove("hidden");
+}
+
+async function deleteReceivable(recId) {
+  const r = state.receivables.find(item => item.id === recId);
+  if (await showConfirm("Xóa khoản cho mượn", `Bạn có chắc muốn xóa khoản "${r ? r.name : ""}"?`, "Xóa", true)) {
+    state.receivables = state.receivables.filter(item => item.id !== recId);
+    state.priorityOrder = state.priorityOrder.filter(k => k !== `rec:${recId}`);
+    saveState();
+    renderAll();
+    document.getElementById("receivableModal").classList.add("hidden");
+    showToast("Đã xóa khoản cho mượn", "success");
+  }
+}
+
+function openEditCategoryModal(catType, idx) {
+  const cat = (state.categories[catType] || [])[idx];
+  if (!cat) return;
+  document.getElementById("catModalTitle").textContent = "Sửa Danh Mục";
+  document.getElementById("catEditIndex").value = String(idx);
+  document.getElementById("catEditOldType").value = catType;
+  document.getElementById("catTypeSelect").value = catType;
+  document.getElementById("catTypeSelect").disabled = true;
+  document.getElementById("catNameInput").value = cat.name;
+  document.getElementById("catSelectedIcon").value = cat.icon || "📦";
+  document.querySelectorAll("#catIconPicker .icon-opt").forEach(o => {
+    o.classList.toggle("active", o.dataset.icon === cat.icon);
+  });
+  document.getElementById("categoryModal").classList.remove("hidden");
 }
 
 function openNewGoalModal() {
@@ -1862,7 +2332,21 @@ function initEventListeners() {
       if (existingTx.type === "PAY_DEBT") {
         const oldDebt = state.debts.find(d => d.id === existingTx.debtId);
         if (oldDebt) oldDebt.amount += existingTx.amount;
+      } else if (existingTx.isLoanOut && existingTx.receivableId) {
+        const oldRec = state.receivables.find(r => r.id === existingTx.receivableId);
+        if (oldRec) {
+          oldRec.amount = Math.max(0, oldRec.amount - existingTx.amount);
+          oldRec.originalAmount = Math.max(oldRec.amount, (oldRec.originalAmount || 0) - existingTx.amount);
+        }
+      } else if (existingTx.isLoanRepay && existingTx.receivableId) {
+        const oldRec = state.receivables.find(r => r.id === existingTx.receivableId);
+        if (oldRec) oldRec.amount += existingTx.amount;
       }
+
+      delete existingTx.isLoanOut;
+      delete existingTx.isLoanRepay;
+      delete existingTx.friendName;
+      delete existingTx.receivableId;
 
       existingTx.type = currentTxType;
       existingTx.amount = amount;
@@ -1891,6 +2375,38 @@ function initEventListeners() {
         const catName = document.getElementById("txCategory").value;
         const catList = currentTxType === "INCOME" ? state.categories.INCOME : state.categories.EXPENSE;
         const catObj = catList.find(c => c.name === catName);
+
+        if (currentTxType === "EXPENSE" && catName === CAT_LEND) {
+          const friendName = (document.getElementById("txFriendName")?.value || "").trim();
+          if (!friendName) { showToast("Vui lòng nhập tên người bạn cho mượn!", "error"); return; }
+          let rec = state.receivables.find(r => r.name.toLowerCase() === friendName.toLowerCase() && r.amount > 0);
+          if (!rec) {
+            rec = {
+              id: "rec_" + Date.now(),
+              name: friendName,
+              amount: 0,
+              originalAmount: 0,
+              note: note || "",
+              icon: "svg:user",
+              createdAt: Date.now()
+            };
+            state.receivables.push(rec);
+          }
+          rec.amount += amount;
+          rec.originalAmount = Math.max(rec.amount, (rec.originalAmount || 0) + amount);
+          existingTx.isLoanOut = true;
+          existingTx.friendName = rec.name;
+          existingTx.receivableId = rec.id;
+        } else if (currentTxType === "INCOME" && catName === CAT_REPAY_FRIEND) {
+          const recId = document.getElementById("txRepayTarget")?.value;
+          const rec = state.receivables.find(r => r.id === recId);
+          if (!rec) { showToast("Vui lòng chọn người bạn trả tiền!", "error"); return; }
+          rec.amount = Math.max(0, rec.amount - amount);
+          existingTx.isLoanRepay = true;
+          existingTx.friendName = rec.name;
+          existingTx.receivableId = rec.id;
+        }
+
         existingTx.walletId = walletId;
         existingTx.category = catName || "Khác";
         existingTx.categoryIcon = catObj ? catObj.icon : "📝";
@@ -1925,6 +2441,38 @@ function initEventListeners() {
         const catName = document.getElementById("txCategory").value;
         const catList = currentTxType === "INCOME" ? state.categories.INCOME : state.categories.EXPENSE;
         const catObj = catList.find(c => c.name === catName);
+
+        if (currentTxType === "EXPENSE" && catName === CAT_LEND) {
+          const friendName = (document.getElementById("txFriendName")?.value || "").trim();
+          if (!friendName) { showToast("Vui lòng nhập tên người bạn cho mượn!", "error"); return; }
+          let rec = state.receivables.find(r => r.name.toLowerCase() === friendName.toLowerCase() && r.amount > 0);
+          if (!rec) {
+            rec = {
+              id: "rec_" + Date.now(),
+              name: friendName,
+              amount: 0,
+              originalAmount: 0,
+              note: note || "",
+              icon: "svg:user",
+              createdAt: Date.now()
+            };
+            state.receivables.push(rec);
+          }
+          rec.amount += amount;
+          rec.originalAmount = Math.max(rec.amount, (rec.originalAmount || 0) + amount);
+          newTx.isLoanOut = true;
+          newTx.friendName = rec.name;
+          newTx.receivableId = rec.id;
+        } else if (currentTxType === "INCOME" && catName === CAT_REPAY_FRIEND) {
+          const recId = document.getElementById("txRepayTarget")?.value;
+          const rec = state.receivables.find(r => r.id === recId);
+          if (!rec) { showToast("Vui lòng chọn người bạn trả tiền!", "error"); return; }
+          rec.amount = Math.max(0, rec.amount - amount);
+          newTx.isLoanRepay = true;
+          newTx.friendName = rec.name;
+          newTx.receivableId = rec.id;
+        }
+
         newTx.walletId = walletId;
         newTx.category = catName || "Khác";
         newTx.categoryIcon = catObj ? catObj.icon : "📝";
@@ -2286,7 +2834,11 @@ function initEventListeners() {
     });
   });
   document.getElementById("btnAddCategory").addEventListener("click", () => {
+    document.getElementById("catModalTitle").textContent = "Thêm Danh Mục Mới";
+    document.getElementById("catEditIndex").value = "";
+    document.getElementById("catEditOldType").value = "";
     document.getElementById("categoryForm").reset();
+    document.getElementById("catTypeSelect").disabled = false;
     document.getElementById("catTypeSelect").value = state.catSettingsType;
     document.getElementById("catSelectedIcon").value = "☕";
     document.querySelectorAll("#catIconPicker .icon-opt").forEach((o, i) => o.classList.toggle("active", i === 0));
@@ -2303,18 +2855,124 @@ function initEventListeners() {
   });
   document.getElementById("categoryForm").addEventListener("submit", e => {
     e.preventDefault();
-    const cType = document.getElementById("catTypeSelect").value;
+    const editIdxRaw = document.getElementById("catEditIndex").value;
+    const oldType = document.getElementById("catEditOldType").value;
+    const cType = editIdxRaw !== "" ? oldType : document.getElementById("catTypeSelect").value;
     const name = document.getElementById("catNameInput").value.trim();
     const icon = document.getElementById("catSelectedIcon").value || "📦";
     if (!name) return;
-    if (state.categories[cType].some(c => c.name.toLowerCase() === name.toLowerCase())) {
-      showToast("Danh mục này đã tồn tại!", "error");
-      return;
+
+    const list = state.categories[cType];
+    if (editIdxRaw !== "") {
+      const idx = Number(editIdxRaw);
+      const duplicate = list.some((c, i) => i !== idx && c.name.toLowerCase() === name.toLowerCase());
+      if (duplicate) {
+        showToast("Tên danh mục này đã tồn tại!", "error");
+        return;
+      }
+      const oldName = list[idx]?.name;
+      list[idx] = { name, icon };
+      if (oldName) {
+        state.transactions.forEach(t => {
+          if (t.type === cType && t.category === oldName) {
+            t.category = name;
+            t.categoryIcon = icon;
+          }
+        });
+      }
+      showToast("Đã cập nhật danh mục", "success");
+    } else {
+      if (list.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+        showToast("Danh mục này đã tồn tại!", "error");
+        return;
+      }
+      list.push({ name, icon });
+      showToast("Đã thêm danh mục", "success");
     }
-    state.categories[cType].push({ name, icon });
     saveState();
     renderAll();
     document.getElementById("categoryModal").classList.add("hidden");
+  });
+
+  // Receivable Modal & 1-Tap Pay Full
+  document.getElementById("addReceivableBtn").addEventListener("click", openNewReceivableModal);
+  document.getElementById("btnManageAddReceivable").addEventListener("click", openNewReceivableModal);
+  document.getElementById("closeReceivableModalBtn").addEventListener("click", () => document.getElementById("receivableModal").classList.add("hidden"));
+  document.getElementById("cancelReceivableBtn").addEventListener("click", () => document.getElementById("receivableModal").classList.add("hidden"));
+  document.getElementById("deleteReceivableBtn").addEventListener("click", () => {
+    const recId = document.getElementById("receivableEditId").value;
+    if (recId) deleteReceivable(recId);
+  });
+  bindSmartPreview("receivableAmount", "receivableAmountPreview");
+  bindSmartPreview("receivableOriginalAmount", "receivableOriginalPreview");
+  document.getElementById("receivableForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const editId = document.getElementById("receivableEditId").value;
+    const name = document.getElementById("receivableName").value.trim();
+    const amount = parseSmartAmount(document.getElementById("receivableAmount").value, "k");
+    const note = document.getElementById("receivableNote").value.trim();
+    if (!name) return;
+
+    if (editId) {
+      const r = state.receivables.find(item => item.id === editId);
+      if (r) {
+        r.name = name;
+        r.amount = amount;
+        const origInput = parseSmartAmount(document.getElementById("receivableOriginalAmount").value, "k");
+        r.originalAmount = Math.max(amount, origInput || r.originalAmount || amount);
+        r.note = note;
+      }
+    } else {
+      state.receivables.push({
+        id: "rec_" + Date.now(),
+        name,
+        amount,
+        originalAmount: amount,
+        note,
+        icon: "svg:user",
+        createdAt: Date.now()
+      });
+    }
+    saveState();
+    renderAll();
+    document.getElementById("receivableModal").classList.add("hidden");
+    showToast("Đã lưu khoản cho mượn", "success");
+  });
+
+  const payFullBtn = document.getElementById("btnFriendPayFull");
+  if (payFullBtn) {
+    payFullBtn.addEventListener("click", () => {
+      const recId = document.getElementById("txRepayTarget")?.value;
+      const rec = state.receivables.find(r => r.id === recId);
+      if (!rec || rec.amount <= 0) {
+        showToast("Chưa có khoản thiếu hợp lệ!", "error");
+        return;
+      }
+      if (rec.amount % 1000 === 0) {
+        setUnitMode("k");
+        document.getElementById("txAmount").value = rec.amount / 1000;
+      } else {
+        setUnitMode("vnd");
+        document.getElementById("txAmount").value = rec.amount;
+      }
+      document.getElementById("previewAmountText").textContent = `${formatCurrency(rec.amount)} ${readMoneyVietnamese(rec.amount)}`.trim();
+    });
+  }
+
+  // Settings Accordion
+  document.querySelectorAll(".acc-trigger").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const item = btn.closest(".acc-item");
+      const willOpen = !item.classList.contains("open");
+      document.querySelectorAll(".acc-item").forEach(el => {
+        el.classList.remove("open");
+        el.querySelector(".acc-trigger")?.setAttribute("aria-expanded", "false");
+      });
+      if (willOpen) {
+        item.classList.add("open");
+        btn.setAttribute("aria-expanded", "true");
+      }
+    });
   });
 
   // Filters & Reports
@@ -2329,15 +2987,31 @@ function initEventListeners() {
     state.reportDate.setMonth(state.reportDate.getMonth() + 1);
     renderReports();
   });
+  document.getElementById("prevQuarterYearBtn").addEventListener("click", () => {
+    state.quarterYear -= 1;
+    drawQuarterlyBarChart();
+  });
+  document.getElementById("nextQuarterYearBtn").addEventListener("click", () => {
+    state.quarterYear += 1;
+    drawQuarterlyBarChart();
+  });
 
   // Theme & Preset Manager (in Settings)
   const themeBtn = document.getElementById("themeToggleBtn");
+  const PRESET_LABELS = {
+    "mb-emerald": "MB Xanh Ngọc",
+    "mb-blue": "MB Xanh Dương",
+    "minimal-light": "Tối Giản Sáng",
+    "dark-oled": "Dark Galaxy"
+  };
   const applyThemeUI = (theme, preset) => {
     document.body.setAttribute("data-theme", theme);
     document.body.setAttribute("data-preset", preset);
     localStorage.setItem(THEME_KEY, theme);
     localStorage.setItem(PRESET_KEY, preset);
     if (themeBtn) themeBtn.textContent = theme === "light" ? "🌙 Chế độ tối" : "☀️ Chế độ sáng";
+    const themeSub = document.getElementById("accThemeSub");
+    if (themeSub) themeSub.textContent = PRESET_LABELS[preset] || "MB Xanh Ngọc";
     document.querySelectorAll("#themePresetGrid .theme-option").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.preset === preset);
     });
@@ -2371,6 +3045,9 @@ function initEventListeners() {
   document.getElementById("importJsonInput").addEventListener("change", importJsonData);
   document.getElementById("exportCsvBtn").addEventListener("click", exportCsvData);
   document.getElementById("resetDataBtn").addEventListener("click", resetAllData);
+
+  // Google Drive Sync listeners
+  initDriveSyncListeners();
 }
 
 // ==========================================
@@ -2483,6 +3160,275 @@ async function resetAllData() {
   }
 }
 
+// ==========================================
+// GOOGLE DRIVE SYNC (2 NGÀY/LẦN QUA APPS SCRIPT)
+// ==========================================
+const GAS_TEMPLATE_CODE = `const SECRET_PIN = "1234";
+const BACKUP_FOLDER_NAME = "SoChiTieu_Backups";
+const MAX_BACKUPS_TO_KEEP = 5;
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    const req = JSON.parse(raw);
+    if (!req || String(req.pin || "") !== String(SECRET_PIN)) {
+      return jsonResponse({ ok: false, error: "Sai mã PIN bảo mật!" });
+    }
+    const folder = getOrCreateBackupFolder();
+    const action = req.action || "backup";
+    if (action === "backup") {
+      const now = new Date();
+      const stamp = Utilities.formatDate(now, "Asia/Ho_Chi_Minh", "yyyyMMdd_HHmmss");
+      const fileName = "so_chi_tieu_backup_" + stamp + ".json";
+      const file = folder.createFile(fileName, JSON.stringify(req.payload, null, 2), MimeType.PLAIN_TEXT);
+      pruneOldBackups(folder, MAX_BACKUPS_TO_KEEP);
+      return jsonResponse({ ok: true, fileId: file.getId(), fileName: fileName, syncedAt: now.getTime() });
+    }
+    if (action === "list") {
+      return jsonResponse({ ok: true, files: listBackupFiles(folder) });
+    }
+    if (action === "restore") {
+      const file = DriveApp.getFileById(String(req.fileId || ""));
+      return jsonResponse({ ok: true, fileName: file.getName(), payload: JSON.parse(file.getBlob().getDataAsString("UTF-8")) });
+    }
+    return jsonResponse({ ok: false, error: "Hành động không hợp lệ." });
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+function getOrCreateBackupFolder() {
+  const folders = DriveApp.getFoldersByName(BACKUP_FOLDER_NAME);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(BACKUP_FOLDER_NAME);
+}
+function listBackupFiles(folder) {
+  const iter = folder.getFiles(), list = [];
+  while (iter.hasNext()) {
+    const f = iter.next();
+    if (!f.isTrashed() && f.getName().endsWith(".json")) {
+      list.push({ id: f.getId(), name: f.getName(), updatedAt: f.getLastUpdated().getTime(), size: f.getSize() });
+    }
+  }
+  return list.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_BACKUPS_TO_KEEP);
+}
+function pruneOldBackups(folder, maxKeep) {
+  const iter = folder.getFiles(), list = [];
+  while (iter.hasNext()) {
+    const f = iter.next();
+    if (!f.isTrashed() && f.getName().endsWith(".json")) list.push({ file: f, updatedAt: f.getLastUpdated().getTime() });
+  }
+  list.sort((a, b) => b.updatedAt - a.updatedAt);
+  for (let i = maxKeep; i < list.length; i++) list[i].file.setTrashed(true);
+}
+function jsonResponse(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+function loadDriveConfig() {
+  try {
+    const raw = localStorage.getItem(DRIVE_SYNC_KEY);
+    if (raw) return { enabled: false, scriptUrl: "", pin: "", lastSyncAt: 0, ...JSON.parse(raw) };
+  } catch (e) {}
+  return { enabled: false, scriptUrl: "", pin: "", lastSyncAt: 0 };
+}
+
+function saveDriveConfig(cfg) {
+  localStorage.setItem(DRIVE_SYNC_KEY, JSON.stringify(cfg));
+  updateDriveSyncUI();
+}
+
+function formatSyncTime(ts) {
+  if (!ts) return "Chưa sao lưu";
+  const d = new Date(ts);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${dd}/${mm} ${hh}:${mi}`;
+}
+
+function updateDriveSyncUI() {
+  const cfg = loadDriveConfig();
+  const toggleEl = document.getElementById("driveAutoSyncToggle");
+  const urlEl = document.getElementById("driveScriptUrl");
+  const pinEl = document.getElementById("driveScriptPin");
+  const summaryEl = document.getElementById("settingsSyncSummary");
+  const accSubEl = document.getElementById("accDriveSub");
+
+  if (toggleEl) toggleEl.checked = !!cfg.enabled;
+  if (urlEl && document.activeElement !== urlEl) urlEl.value = cfg.scriptUrl || "";
+  if (pinEl && document.activeElement !== pinEl) pinEl.value = cfg.pin || "";
+
+  const statusText = cfg.enabled && cfg.scriptUrl
+    ? `Drive: Bật (${formatSyncTime(cfg.lastSyncAt)})`
+    : "Drive: Chưa bật";
+  if (summaryEl) summaryEl.textContent = `Offline trên máy • ${statusText}`;
+  if (accSubEl) accSubEl.textContent = cfg.lastSyncAt
+    ? `Lần cuối: ${formatSyncTime(cfg.lastSyncAt)} • Giữ 5 bản`
+    : "Tự sao lưu 2 ngày/lần • Giữ 5 bản";
+}
+
+async function callDriveScript(bodyObj) {
+  const cfg = loadDriveConfig();
+  if (!cfg.scriptUrl) throw new Error("Chưa nhập Link Web App Google Apps Script!");
+  const res = await fetch(cfg.scriptUrl, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ ...bodyObj, pin: cfg.pin || "" })
+  });
+  const data = await res.json();
+  if (!data || !data.ok) {
+    throw new Error((data && data.error) || "Lỗi kết nối Google Drive");
+  }
+  return data;
+}
+
+async function syncToDrive(silent = false) {
+  const cfg = loadDriveConfig();
+  if (!cfg.scriptUrl) {
+    if (!silent) showToast("Vui lòng nhập Link Web App và lưu cấu hình trước!", "error");
+    return false;
+  }
+  if (!navigator.onLine) {
+    if (!silent) showToast("Thiết bị đang offline, sẽ đồng bộ khi có mạng.", "info");
+    return false;
+  }
+  try {
+    if (!silent) showToast("Đang sao lưu lên Google Drive...", "info");
+    const res = await callDriveScript({ action: "backup", payload: getPersistPayload() });
+    cfg.lastSyncAt = res.syncedAt || Date.now();
+    saveDriveConfig(cfg);
+    if (!silent) showToast("Đã sao lưu lên Google Drive!", "success");
+    return true;
+  } catch (err) {
+    if (!silent) showToast(err.message || "Không thể đồng bộ Google Drive", "error");
+    return false;
+  }
+}
+
+async function openDriveRestoreModal() {
+  const cfg = loadDriveConfig();
+  if (!cfg.scriptUrl) {
+    showToast("Vui lòng nhập Link Web App trước!", "error");
+    return;
+  }
+  const modal = document.getElementById("driveRestoreModal");
+  const listEl = document.getElementById("driveBackupsList");
+  listEl.innerHTML = `<div style="font-size:13px; color:var(--text-secondary); padding:8px 0;">Đang tải danh sách bản sao lưu từ Drive...</div>`;
+  modal.classList.remove("hidden");
+
+  try {
+    const res = await callDriveScript({ action: "list" });
+    const files = res.files || [];
+    if (files.length === 0) {
+      listEl.innerHTML = `<div style="font-size:13px; color:var(--text-secondary);">Chưa có bản sao lưu nào trên Google Drive.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    files.forEach(f => {
+      const kb = Math.max(1, Math.round((f.size || 0) / 1024));
+      const row = document.createElement("div");
+      row.className = "settings-item";
+      row.innerHTML = `
+        <div>
+          <strong>${escapeHtml(f.name)}</strong>
+          <div style="font-size:12px; color:var(--text-secondary);">${formatSyncTime(f.updatedAt)} • ${kb} KB</div>
+        </div>
+        <button type="button" class="btn-primary-sm">Khôi phục</button>
+      `;
+      row.querySelector("button").addEventListener("click", async () => {
+        if (await showConfirm("Khôi phục từ Drive", `Khôi phục dữ liệu từ "${f.name}"? Dữ liệu hiện tại trên máy sẽ được thay thế.`, "Khôi phục", true)) {
+          try {
+            showToast("Đang tải bản sao lưu...", "info");
+            const r = await callDriveScript({ action: "restore", fileId: f.id });
+            if (r.payload && r.payload.wallets) {
+              normalizeState(r.payload);
+              saveState();
+              renderAll();
+              modal.classList.add("hidden");
+              showToast("Đã khôi phục dữ liệu từ Drive!", "success");
+            } else {
+              showToast("File sao lưu không hợp lệ!", "error");
+            }
+          } catch (err) {
+            showToast(err.message || "Lỗi khôi phục từ Drive", "error");
+          }
+        }
+      });
+      listEl.appendChild(row);
+    });
+  } catch (err) {
+    listEl.innerHTML = `<div style="font-size:13px; color:var(--accent-red);">${escapeHtml(err.message || "Không thể kết nối Drive")}</div>`;
+  }
+}
+
+function maybeAutoDriveSync() {
+  const cfg = loadDriveConfig();
+  if (!cfg.enabled || !cfg.scriptUrl || !navigator.onLine) return;
+  if (Date.now() - (cfg.lastSyncAt || 0) >= AUTO_SYNC_INTERVAL_MS) {
+    syncToDrive(true);
+  }
+}
+
+function initDriveSyncListeners() {
+  updateDriveSyncUI();
+
+  const saveBtn = document.getElementById("saveDriveConfigBtn");
+  const syncNowBtn = document.getElementById("syncDriveNowBtn");
+  const restoreBtn = document.getElementById("openDriveRestoreBtn");
+  const toggleEl = document.getElementById("driveAutoSyncToggle");
+  const copyBtn = document.getElementById("copyGasScriptBtn");
+
+  if (saveBtn) {
+    saveBtn.addEventListener("click", () => {
+      const cfg = loadDriveConfig();
+      cfg.enabled = !!toggleEl?.checked;
+      cfg.scriptUrl = (document.getElementById("driveScriptUrl")?.value || "").trim();
+      cfg.pin = (document.getElementById("driveScriptPin")?.value || "").trim();
+      saveDriveConfig(cfg);
+      showToast("Đã lưu cấu hình Google Drive", "success");
+    });
+  }
+
+  if (toggleEl) {
+    toggleEl.addEventListener("change", () => {
+      const cfg = loadDriveConfig();
+      cfg.enabled = toggleEl.checked;
+      cfg.scriptUrl = (document.getElementById("driveScriptUrl")?.value || "").trim();
+      cfg.pin = (document.getElementById("driveScriptPin")?.value || "").trim();
+      saveDriveConfig(cfg);
+    });
+  }
+
+  if (syncNowBtn) syncNowBtn.addEventListener("click", () => syncToDrive(false));
+  if (restoreBtn) restoreBtn.addEventListener("click", openDriveRestoreModal);
+
+  const closeRestore = () => document.getElementById("driveRestoreModal")?.classList.add("hidden");
+  document.getElementById("closeDriveRestoreBtn")?.addEventListener("click", closeRestore);
+  document.getElementById("cancelDriveRestoreBtn")?.addEventListener("click", closeRestore);
+
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(GAS_TEMPLATE_CODE);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = GAS_TEMPLATE_CODE;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        showToast("Đã copy mã Google Apps Script!", "success");
+      } catch (e) {
+        showToast("Không thể tự copy, hãy lấy từ file google_drive_sync_script.gs", "error");
+      }
+    });
+  }
+
+  window.addEventListener("online", () => maybeAutoDriveSync());
+}
+
 if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol) && !window.location.hostname.includes("tauri")) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -2494,4 +3440,5 @@ document.addEventListener("DOMContentLoaded", () => {
   loadState();
   initEventListeners();
   renderAll();
+  setTimeout(maybeAutoDriveSync, 2500);
 });
