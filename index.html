@@ -60,7 +60,12 @@
               <div>
                 <div class="balance-title-row">
                   <span class="balance-title">Tài sản thực tế (Đã trừ nợ)</span>
+                  <button type="button" id="netWorthInfoBtn" class="info-dot-btn" title="Xem công thức tính" aria-label="Công thức tính tài sản thực tế">?</button>
                   <button type="button" id="toggleBalanceVisBtn" class="eye-btn" title="Ẩn/hiện số dư" aria-label="Ẩn/hiện số dư"></button>
+                </div>
+                <div id="netWorthPopover" class="networth-popover hidden" role="tooltip">
+                  <strong>Công thức:</strong> Tổng các ví + Mục tiêu <em>(Chung)</em> − Đang nợ.<br>
+                  <span>Mục tiêu <em>(Riêng)</em> và <em>Bạn thiếu</em> được theo dõi tách biệt, không cộng vào đây.</span>
                 </div>
                 <div class="balance-amount" id="totalNetWorth">0 ₫</div>
               </div>
@@ -298,7 +303,7 @@
             </svg>
           </div>
           <div class="profile-info">
-            <div class="profile-title">Sổ Chi Tiêu v3.0</div>
+            <div class="profile-title">Sổ Chi Tiêu <span id="appVersionBadge" style="font-size:12px; font-weight:600; color:var(--accent-primary);">v3.1.0</span></div>
             <div class="profile-sub" id="settingsSyncSummary">Lưu offline trên thiết bị • Drive: Chưa bật</div>
           </div>
         </div>
@@ -499,6 +504,7 @@
                     <input type="file" id="importJsonInput" accept=".json" style="display:none;">
                   </label>
                   <button type="button" class="btn-secondary" id="exportCsvBtn">📊 Xuất báo cáo Excel (CSV)</button>
+                  <button type="button" class="btn-secondary" id="checkAppUpdateBtn">🔄 Kiểm tra cập nhật ứng dụng</button>
                   <button type="button" class="btn-danger-outline" id="resetDataBtn" style="margin-top:6px;">⚠️ Xóa toàn bộ dữ liệu &amp; Đặt lại</button>
                 </div>
               </div>
@@ -654,6 +660,13 @@
               <button type="button" class="btn-subtle" id="btnFriendPayFull" style="padding:3px 9px; font-size:11px;">Trả hết</button>
             </div>
             <select id="txRepayTarget" class="form-control"></select>
+          </div>
+
+          <!-- VAY MƯỢN MỚI (HIỆN KHI CHỌN THU -> VAY MƯỢN) -->
+          <div class="form-group hidden" id="groupBorrowSource">
+            <label for="txBorrowName">Vay của ai / Tên khoản nợ?</label>
+            <div class="friend-chips" id="txBorrowChips"></div>
+            <input type="text" id="txBorrowName" class="form-control" placeholder="VD: Anh, Hùng... (bỏ trống sẽ lấy Ghi chú)">
           </div>
 
           <!-- NGÀY + GHI CHÚ -->
@@ -835,10 +848,16 @@
             <input type="text" id="goalTargetAmount" class="form-control" placeholder="VD: 1000 (1tr) hoặc 3500" inputmode="decimal" required>
             <div class="smart-amount-preview" id="goalTargetPreview">Thành tiền: <strong>0 ₫</strong></div>
           </div>
-          <div class="form-group hidden" id="goalCurrentGroup">
+          <div class="form-group" id="goalCurrentGroup">
             <label for="goalCurrentAmount">Số tiền đã tích lũy (gõ 250 = 250k)</label>
             <input type="text" id="goalCurrentAmount" class="form-control" placeholder="VD: 250 hoặc 0" inputmode="decimal">
             <div class="smart-amount-preview" id="goalCurrentPreview">Thành tiền: <strong>0 ₫</strong></div>
+          </div>
+          <div class="form-group" id="goalNetWorthGroup">
+            <label class="switch-row checkbox-left" for="goalIncludeNetWorth">
+              <input type="checkbox" id="goalIncludeNetWorth" style="width:18px; height:18px; accent-color:var(--accent-primary); flex-shrink:0; margin:0;">
+              <span style="font-size:13px; font-weight:600; color:var(--text-primary);">Cộng vào Tài sản thực tế <small style="font-weight:400; color:var(--text-secondary);">(bỏ tích = tính riêng)</small></span>
+            </label>
           </div>
           <div class="form-group">
             <label>Biểu tượng</label>
@@ -916,7 +935,7 @@
           <div class="form-group">
             <label id="goalModeLabel">Cách ghi nhận</label>
             <div class="mode-radio-group">
-              <label class="mode-radio-card">
+              <label class="mode-radio-card" id="goalModeWalletCard">
                 <input type="radio" name="goalWalletMode" value="wallet" checked>
                 <div>
                   <strong id="goalModeWalletTitle">Trích từ ví thật</strong>
@@ -931,6 +950,7 @@
                 </div>
               </label>
             </div>
+            <p id="goalSharedModeHint" class="card-desc hidden" style="margin:6px 0 0; color:var(--accent-blue);">Mục tiêu này đang tính chung vào Tài sản thực tế nên chỉ ghi nhận tiến độ độc lập (không trích/hoàn qua ví).</p>
           </div>
 
           <div class="form-group" id="goalActionWalletGroup">

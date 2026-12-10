@@ -5,9 +5,13 @@ const THEME_KEY = "SO_CHI_TIEU_THEME";
 const PRESET_KEY = "SO_CHI_TIEU_PRESET";
 const HIDE_BAL_KEY = "SO_CHI_TIEU_HIDE_BAL";
 const DRIVE_SYNC_KEY = "SO_CHI_TIEU_DRIVE_SYNC";
+const APP_VERSION = "3.1.0";
+const VERSION_CHECK_URL = "https://ltai6961-cloud.github.io/so-chi-tieu/version.json";
+const SKIP_VERSION_KEY = "SO_CHI_TIEU_SKIP_VER";
 const AUTO_SYNC_INTERVAL_MS = 48 * 60 * 60 * 1000; // 2 ngày
 const CAT_LEND = "Cho mượn";
 const CAT_REPAY_FRIEND = "Bạn trả nợ";
+const CAT_BORROW_NEW = "Vay mượn";
 const IDB_NAME = "SoChiTieuNativeDB";
 const IDB_STORE = "app_state";
 
@@ -99,6 +103,7 @@ const DEFAULT_DATA = {
       { name: "Gia đình chu cấp", icon: "🏠" },
       { name: "Thưởng / Dự án", icon: "🎁" },
       { name: "Bạn trả nợ", icon: "🤝" },
+      { name: "Vay mượn", icon: "💸" },
       { name: "Thu nhập khác", icon: "💵" }
     ]
   },
@@ -224,7 +229,8 @@ function normalizeState(parsed) {
         ...g,
         targetAmount: Math.max(0, Number(g.targetAmount || 0)),
         currentAmount: Math.max(0, Number(g.currentAmount || 0)),
-        savedFromWallets: Math.max(0, Number(g.savedFromWallets || 0))
+        savedFromWallets: Math.max(0, Number(g.savedFromWallets || 0)),
+        includeInNetWorth: Boolean(g.includeInNetWorth)
       }))
     : [];
 
@@ -255,6 +261,9 @@ function normalizeState(parsed) {
   }
   if (!state.categories.INCOME.some(c => c.name === CAT_REPAY_FRIEND)) {
     state.categories.INCOME.push({ name: CAT_REPAY_FRIEND, icon: "🤝" });
+  }
+  if (!state.categories.INCOME.some(c => c.name === CAT_BORROW_NEW)) {
+    state.categories.INCOME.push({ name: CAT_BORROW_NEW, icon: "💸" });
   }
 
   state.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
@@ -523,7 +532,11 @@ function getTotalWalletAssets() {
 }
 
 function getTotalGoalSavedFromWallets() {
-  return state.goals.reduce((sum, g) => sum + Number(g.savedFromWallets || 0), 0);
+  return state.goals.reduce((sum, g) => sum + Number(g.currentAmount || 0), 0);
+}
+
+function getTotalGoalsIncludedInNetWorth() {
+  return state.goals.reduce((sum, g) => sum + (g.includeInNetWorth ? Number(g.currentAmount || 0) : 0), 0);
 }
 
 function getTotalDebts() {
@@ -535,7 +548,7 @@ function getTotalReceivables() {
 }
 
 function getTotalNetWorth() {
-  return getTotalWalletAssets() + getTotalGoalSavedFromWallets() - getTotalDebts();
+  return getTotalWalletAssets() + getTotalGoalsIncludedInNetWorth() - getTotalDebts();
 }
 
 function getMonthlyTotals(year, month) {
@@ -546,7 +559,7 @@ function getMonthlyTotals(year, month) {
     const [y, m] = tx.date.split("-").map(Number);
     if (y === year && m === month) {
       const amt = Number(tx.amount || 0);
-      if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) income += amt;
+      if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND && !tx.isBorrowIncome && tx.category !== CAT_BORROW_NEW) income += amt;
       if (tx.type === "EXPENSE" && !tx.isLoanOut && tx.category !== CAT_LEND) expense += amt;
     }
   });
@@ -860,7 +873,7 @@ function createPriorityCardElement(item, rank, options = {}) {
           <div class="priority-title-wrap">
             <div class="priority-name">${escapeHtml(g.name)}</div>
             <div class="priority-sub">
-              <span class="type-badge goal">Mục tiêu</span>
+              <span class="type-badge goal">${g.includeInNetWorth ? "Mục tiêu • Chung" : "Mục tiêu • Riêng"}</span>
               <span>${g.deadline ? `Hạn ${formatDateDisplay(g.deadline)}` : (g.note ? escapeHtml(g.note) : "Tích lũy")}</span>
             </div>
           </div>
@@ -1076,13 +1089,15 @@ function renderAllTransactions() {
     if (searchKeyword) {
       const matchNote = (tx.note || "").toLowerCase().includes(searchKeyword);
       const matchCat = (tx.category || "").toLowerCase().includes(searchKeyword);
-      const matchFriend = (tx.friendName || "").toLowerCase().includes(searchKeyword);
+      const matchFriend = (tx.friendName || tx.borrowerName || "").toLowerCase().includes(searchKeyword);
       if (!matchNote && !matchCat && !matchFriend) return false;
     }
     if (filterType === "LOAN_OUT") {
       if (!tx.isLoanOut && tx.category !== CAT_LEND) return false;
     } else if (filterType === "LOAN_REPAY") {
       if (!tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) return false;
+    } else if (filterType === "BORROW") {
+      if (tx.type !== "BORROW" && !tx.isBorrowIncome && tx.category !== CAT_BORROW_NEW) return false;
     } else if (filterType !== "ALL" && tx.type !== filterType) {
       return false;
     }
@@ -1163,6 +1178,8 @@ function createTxCardElement(tx) {
     metaWallet = w ? w.name : "Ví";
     if ((tx.isLoanRepay || tx.category === CAT_REPAY_FRIEND) && tx.friendName) {
       title = `${tx.friendName} trả nợ`;
+    } else if ((tx.isBorrowIncome || tx.category === CAT_BORROW_NEW) && tx.borrowerName) {
+      title = `Vay: ${tx.borrowerName}`;
     }
   } else if (tx.type === "TRANSFER") {
     icon = SVG_ICONS.transfer;
@@ -1245,7 +1262,7 @@ function renderReports() {
     const [y, m] = tx.date.split("-").map(Number);
     if (y === rYear && m === rMonth) {
       const amt = Number(tx.amount || 0);
-      if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) {
+      if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND && !tx.isBorrowIncome && tx.category !== CAT_BORROW_NEW) {
         totalInc += amt;
       } else if (tx.type === "EXPENSE" && !tx.isLoanOut && tx.category !== CAT_LEND) {
         totalExp += amt;
@@ -1290,7 +1307,7 @@ function drawQuarterlyBarChart() {
     if (y !== year || m < 1 || m > 12) return;
     const qIdx = Math.floor((m - 1) / 3);
     const amt = Number(tx.amount || 0);
-    if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND) {
+    if (tx.type === "INCOME" && !tx.isLoanRepay && tx.category !== CAT_REPAY_FRIEND && !tx.isBorrowIncome && tx.category !== CAT_BORROW_NEW) {
       quarters[qIdx].inc += amt;
     } else if (tx.type === "EXPENSE" && !tx.isLoanOut && tx.category !== CAT_LEND) {
       quarters[qIdx].exp += amt;
@@ -1493,7 +1510,7 @@ function renderSettingsCategories() {
   const list = state.categories[state.catSettingsType] || [];
 
   list.forEach((cat, idx) => {
-    const isProtected = cat.name === CAT_LEND || cat.name === CAT_REPAY_FRIEND;
+    const isProtected = cat.name === CAT_LEND || cat.name === CAT_REPAY_FRIEND || cat.name === CAT_BORROW_NEW;
     const item = document.createElement("div");
     item.className = "settings-item";
     item.innerHTML = `
@@ -1622,6 +1639,8 @@ function renderSettingsDebts() {
 function switchTab(tabId) {
   if (tabId !== "tab-settings") {
     state.previousTab = tabId;
+  } else if (!history.state || history.state.tab !== "tab-settings") {
+    history.pushState({ tab: "tab-settings" }, "");
   }
   state.currentTab = tabId;
   document.querySelectorAll(".tab-pane").forEach(pane => pane.classList.remove("active"));
@@ -1744,12 +1763,16 @@ function renderTxNoteChips(type, catName) {
 function renderTxFriendSection(type, catName, preselectReceivableId = null) {
   const groupLend = document.getElementById("groupLendFriend");
   const groupRepay = document.getElementById("groupFriendRepay");
+  const groupBorrow = document.getElementById("groupBorrowSource");
   const friendChips = document.getElementById("txFriendChips");
   const friendInput = document.getElementById("txFriendName");
+  const borrowChips = document.getElementById("txBorrowChips");
+  const borrowInput = document.getElementById("txBorrowName");
   const repaySelect = document.getElementById("txRepayTarget");
 
   if (groupLend) groupLend.classList.add("hidden");
   if (groupRepay) groupRepay.classList.add("hidden");
+  if (groupBorrow) groupBorrow.classList.add("hidden");
 
   if (type === "EXPENSE" && catName === CAT_LEND && groupLend) {
     groupLend.classList.remove("hidden");
@@ -1788,6 +1811,24 @@ function renderTxFriendSection(type, catName, preselectReceivableId = null) {
       if (preselectReceivableId) {
         repaySelect.value = preselectReceivableId;
       }
+    }
+  } else if (type === "INCOME" && catName === CAT_BORROW_NEW && groupBorrow) {
+    groupBorrow.classList.remove("hidden");
+    if (borrowChips && borrowInput) {
+      borrowChips.innerHTML = "";
+      const debtNames = [...new Set(state.debts.filter(d => d.amount > 0).map(d => d.name))].slice(0, 6);
+      debtNames.forEach(name => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "quick-chip-pill";
+        chip.textContent = name;
+        chip.addEventListener("click", () => {
+          borrowInput.value = name;
+          borrowChips.querySelectorAll(".quick-chip-pill").forEach(c => c.classList.remove("active"));
+          chip.classList.add("active");
+        });
+        borrowChips.appendChild(chip);
+      });
     }
   }
 }
@@ -1840,6 +1881,7 @@ function updateTxFormForType(type, selectedWalletId = null, selectedCat = null, 
   const groupCategory = document.getElementById("groupCategory");
   const groupLend = document.getElementById("groupLendFriend");
   const groupRepay = document.getElementById("groupFriendRepay");
+  const groupBorrow = document.getElementById("groupBorrowSource");
   const noteChips = document.getElementById("txNoteChips");
   const labelSingle = document.getElementById("labelWalletSingle");
 
@@ -1849,6 +1891,7 @@ function updateTxFormForType(type, selectedWalletId = null, selectedCat = null, 
   groupCategory.classList.add("hidden");
   if (groupLend) groupLend.classList.add("hidden");
   if (groupRepay) groupRepay.classList.add("hidden");
+  if (groupBorrow) groupBorrow.classList.add("hidden");
   if (noteChips) noteChips.classList.add("hidden");
 
   if (type === "TRANSFER") {
@@ -1922,6 +1965,9 @@ async function openEditTxModal(tx) {
   if (tx.isLoanOut || tx.category === CAT_LEND) {
     const fInput = document.getElementById("txFriendName");
     if (fInput) fInput.value = tx.friendName || "";
+  } else if (tx.isBorrowIncome || tx.category === CAT_BORROW_NEW) {
+    const bInput = document.getElementById("txBorrowName");
+    if (bInput) bInput.value = tx.borrowerName || "";
   }
 
   if (tx.amount % 1000 === 0) {
@@ -1982,6 +2028,12 @@ function deleteTransactionWithRollback(txId) {
     const r = state.receivables.find(item => item.id === tx.receivableId);
     if (r) {
       r.amount += tx.amount;
+    }
+  } else if (tx.isBorrowIncome && tx.debtId) {
+    const d = state.debts.find(item => item.id === tx.debtId);
+    if (d) {
+      d.amount = Math.max(0, d.amount - tx.amount);
+      d.originalAmount = Math.max(d.amount, (d.originalAmount || 0) - tx.amount);
     }
   }
 
@@ -2128,7 +2180,14 @@ function openNewGoalModal() {
   document.getElementById("goalModalTitle").textContent = "Thêm Mục Tiêu Tích Lũy";
   document.getElementById("goalEditId").value = "";
   document.getElementById("goalForm").reset();
-  document.getElementById("goalCurrentGroup").classList.add("hidden");
+  document.getElementById("goalCurrentGroup").classList.remove("hidden");
+  document.getElementById("goalCurrentAmount").value = "0";
+  document.getElementById("goalCurrentPreview").querySelector("strong").textContent = "0 ₫";
+  const netWorthCb = document.getElementById("goalIncludeNetWorth");
+  if (netWorthCb) {
+    netWorthCb.checked = false;
+    netWorthCb.disabled = false;
+  }
   document.getElementById("deleteGoalBtn").classList.add("hidden");
   document.getElementById("goalSelectedIcon").value = "svg:target";
   document.getElementById("goalSelectedColor").value = "#3b82f6";
@@ -2150,6 +2209,11 @@ function openEditGoalModal(goalId) {
   document.getElementById("deleteGoalBtn").classList.remove("hidden");
   document.getElementById("goalCurrentAmount").value = toSmartInputValue(g.currentAmount);
   document.getElementById("goalCurrentPreview").querySelector("strong").textContent = formatCurrency(g.currentAmount);
+  const netWorthCb = document.getElementById("goalIncludeNetWorth");
+  if (netWorthCb) {
+    netWorthCb.checked = Boolean(g.includeInNetWorth);
+    netWorthCb.disabled = true;
+  }
   document.getElementById("goalSelectedIcon").value = g.icon || "🎯";
   document.getElementById("goalSelectedColor").value = g.color || "#3b82f6";
   document.getElementById("goalDeadline").value = g.deadline || "";
@@ -2179,8 +2243,8 @@ function updateGoalActionLabels(actionType) {
   document.getElementById("goalActionTitle").textContent = isDeposit ? "Nạp Tiền Mục Tiêu" : "Rút Tiền Mục Tiêu";
   document.getElementById("goalModeWalletTitle").textContent = isDeposit ? "Trích từ ví thật" : "Hoàn tiền về ví";
   document.getElementById("goalModeWalletDesc").textContent = isDeposit
-    ? "Giảm tiền khả dụng ở ví, giữ nguyên tổng tài sản"
-    : "Cộng tiền trở lại vào ví đã chọn";
+    ? "Chuyển từ ví sang quỹ mục tiêu riêng (giảm ví & Tài sản thực tế)"
+    : "Hoàn tiền từ quỹ riêng về lại ví đã chọn";
   document.getElementById("goalModeIndepTitle").textContent = "Ghi nhận độc lập";
   document.getElementById("goalModeIndepDesc").textContent = "Chỉ cập nhật tiến độ mục tiêu, không đổi số dư ví";
   document.getElementById("goalActionWalletLabel").textContent = isDeposit ? "Trích từ ví" : "Nhận về ví";
@@ -2194,8 +2258,20 @@ function openGoalActionModal(goalId, initialAction = "CONTRIBUTE") {
   document.getElementById("goalActionPreview").querySelector("strong").textContent = "0 ₫";
   document.getElementById("goalActionSummary").textContent = `${g.name}: ${formatCurrency(g.currentAmount)} / ${formatCurrency(g.targetAmount)}`;
   updateGoalActionLabels(initialAction);
-  document.querySelector('input[name="goalWalletMode"][value="wallet"]').checked = true;
-  document.getElementById("goalActionWalletGroup").classList.remove("hidden");
+
+  const isShared = Boolean(g.includeInNetWorth);
+  const walletCard = document.getElementById("goalModeWalletCard");
+  const sharedHint = document.getElementById("goalSharedModeHint");
+  if (walletCard) walletCard.classList.toggle("hidden", isShared);
+  if (sharedHint) sharedHint.classList.toggle("hidden", !isShared);
+
+  if (isShared) {
+    document.querySelector('input[name="goalWalletMode"][value="independent"]').checked = true;
+    document.getElementById("goalActionWalletGroup").classList.add("hidden");
+  } else {
+    document.querySelector('input[name="goalWalletMode"][value="wallet"]').checked = true;
+    document.getElementById("goalActionWalletGroup").classList.remove("hidden");
+  }
   populateDropdowns();
   document.getElementById("goalActionModal").classList.remove("hidden");
 }
@@ -2341,12 +2417,21 @@ function initEventListeners() {
       } else if (existingTx.isLoanRepay && existingTx.receivableId) {
         const oldRec = state.receivables.find(r => r.id === existingTx.receivableId);
         if (oldRec) oldRec.amount += existingTx.amount;
+      } else if (existingTx.isBorrowIncome && existingTx.debtId) {
+        const oldDebt = state.debts.find(d => d.id === existingTx.debtId);
+        if (oldDebt) {
+          oldDebt.amount = Math.max(0, oldDebt.amount - existingTx.amount);
+          oldDebt.originalAmount = Math.max(oldDebt.amount, (oldDebt.originalAmount || 0) - existingTx.amount);
+        }
       }
 
       delete existingTx.isLoanOut;
       delete existingTx.isLoanRepay;
+      delete existingTx.isBorrowIncome;
       delete existingTx.friendName;
+      delete existingTx.borrowerName;
       delete existingTx.receivableId;
+      delete existingTx.debtId;
 
       existingTx.type = currentTxType;
       existingTx.amount = amount;
@@ -2405,6 +2490,27 @@ function initEventListeners() {
           existingTx.isLoanRepay = true;
           existingTx.friendName = rec.name;
           existingTx.receivableId = rec.id;
+        } else if (currentTxType === "INCOME" && catName === CAT_BORROW_NEW) {
+          const rawName = (document.getElementById("txBorrowName")?.value || "").trim();
+          const debtName = rawName || note || "Khoản vay mới";
+          let debt = state.debts.find(d => d.name.toLowerCase() === debtName.toLowerCase() && d.amount > 0);
+          if (!debt) {
+            debt = {
+              id: "d_" + Date.now(),
+              name: debtName,
+              amount: 0,
+              originalAmount: 0,
+              note: note || "",
+              icon: "svg:user"
+            };
+            state.debts.push(debt);
+          }
+          debt.amount += amount;
+          debt.originalAmount = Math.max(debt.amount, (debt.originalAmount || 0) + amount);
+          existingTx.isBorrowIncome = true;
+          existingTx.borrowerName = debt.name;
+          existingTx.debtId = debt.id;
+          syncPriorityOrder();
         }
 
         existingTx.walletId = walletId;
@@ -2471,6 +2577,27 @@ function initEventListeners() {
           newTx.isLoanRepay = true;
           newTx.friendName = rec.name;
           newTx.receivableId = rec.id;
+        } else if (currentTxType === "INCOME" && catName === CAT_BORROW_NEW) {
+          const rawName = (document.getElementById("txBorrowName")?.value || "").trim();
+          const debtName = rawName || note || "Khoản vay mới";
+          let debt = state.debts.find(d => d.name.toLowerCase() === debtName.toLowerCase() && d.amount > 0);
+          if (!debt) {
+            debt = {
+              id: "d_" + Date.now(),
+              name: debtName,
+              amount: 0,
+              originalAmount: 0,
+              note: note || "",
+              icon: "svg:user"
+            };
+            state.debts.push(debt);
+          }
+          debt.amount += amount;
+          debt.originalAmount = Math.max(debt.amount, (debt.originalAmount || 0) + amount);
+          newTx.isBorrowIncome = true;
+          newTx.borrowerName = debt.name;
+          newTx.debtId = debt.id;
+          syncPriorityOrder();
         }
 
         newTx.walletId = walletId;
@@ -2690,12 +2817,15 @@ function initEventListeners() {
         g.note = note;
       }
     } else {
+      const initialSaved = Math.max(0, parseSmartAmount(document.getElementById("goalCurrentAmount").value, "k") || 0);
+      const includeInNetWorth = Boolean(document.getElementById("goalIncludeNetWorth")?.checked);
       state.goals.push({
         id: "g_" + Date.now(),
         name,
         targetAmount,
-        currentAmount: 0,
+        currentAmount: initialSaved,
         savedFromWallets: 0,
+        includeInNetWorth,
         icon,
         color,
         deadline,
@@ -3048,6 +3178,81 @@ function initEventListeners() {
 
   // Google Drive Sync listeners
   initDriveSyncListeners();
+
+  // Net Worth (?) tooltip popover
+  const infoBtn = document.getElementById("netWorthInfoBtn");
+  const infoPop = document.getElementById("netWorthPopover");
+  if (infoBtn && infoPop) {
+    infoBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      infoPop.classList.toggle("hidden");
+    });
+    document.addEventListener("click", e => {
+      if (!infoPop.classList.contains("hidden") && !infoPop.contains(e.target) && e.target !== infoBtn) {
+        infoPop.classList.add("hidden");
+      }
+    });
+  }
+
+  // Backdrop click & Android/Browser Back button closes open modals
+  initModalDismissHandlers();
+}
+
+function initModalDismissHandlers() {
+  const overlays = Array.from(document.querySelectorAll(".modal-overlay"));
+  let suppressPop = false;
+  let closingViaPop = false;
+
+  overlays.forEach(overlay => {
+    overlay.addEventListener("click", e => {
+      if (e.target === overlay) {
+        overlay.classList.add("hidden");
+      }
+    });
+
+    const observer = new MutationObserver(() => {
+      const isOpen = !overlay.classList.contains("hidden");
+      if (isOpen) {
+        if (!history.state || history.state.modalId !== overlay.id) {
+          history.pushState({ modalId: overlay.id }, "");
+        }
+      } else if (!closingViaPop && history.state && history.state.modalId === overlay.id) {
+        suppressPop = true;
+        history.back();
+      }
+    });
+    observer.observe(overlay, { attributes: true, attributeFilter: ["class"] });
+  });
+
+  window.addEventListener("popstate", () => {
+    if (suppressPop) {
+      suppressPop = false;
+      return;
+    }
+    const openOverlays = overlays.filter(o => !o.classList.contains("hidden"));
+    if (openOverlays.length > 0) {
+      closingViaPop = true;
+      openOverlays[openOverlays.length - 1].classList.add("hidden");
+      closingViaPop = false;
+      return;
+    }
+    if (state.currentTab === "tab-settings") {
+      switchTab(state.previousTab || "tab-dashboard");
+    }
+  });
+
+  // Hide bottom nav & FAB when mobile virtual keyboard opens (fixes Android WebView overlap)
+  const isTextInput = el => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "file", "date"].includes(el.type)));
+  document.addEventListener("focusin", e => {
+    if (isTextInput(e.target)) document.body.classList.add("keyboard-open");
+  });
+  document.addEventListener("focusout", () => {
+    setTimeout(() => {
+      if (!isTextInput(document.activeElement)) {
+        document.body.classList.remove("keyboard-open");
+      }
+    }, 120);
+  });
 }
 
 // ==========================================
@@ -3427,6 +3632,50 @@ function initDriveSyncListeners() {
   }
 
   window.addEventListener("online", () => maybeAutoDriveSync());
+
+  const checkUpdBtn = document.getElementById("checkAppUpdateBtn");
+  if (checkUpdBtn) {
+    checkUpdBtn.addEventListener("click", () => checkAppUpdate(true));
+  }
+}
+
+function compareVersions(a, b) {
+  const pa = String(a || "0").split(".").map(n => parseInt(n, 10) || 0);
+  const pb = String(b || "0").split(".").map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+async function checkAppUpdate(manual = false) {
+  if (!navigator.onLine) {
+    if (manual) showToast("Thiết bị đang offline, không thể kiểm tra bản mới.", "info");
+    return;
+  }
+  try {
+    if (manual) showToast("Đang kiểm tra phiên bản mới...", "info");
+    const res = await fetch(`${VERSION_CHECK_URL}?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const info = await res.json();
+    if (!info || !info.version) throw new Error("Dữ liệu phiên bản không hợp lệ");
+
+    if (compareVersions(info.version, APP_VERSION) > 0) {
+      if (!manual && localStorage.getItem(SKIP_VERSION_KEY) === info.version) return;
+      const msg = `Phiên bản mới v${info.version} đã sẵn sàng (bạn đang dùng v${APP_VERSION}).\n${info.notes || ""}`;
+      if (await showConfirm("Có bản cập nhật mới", msg, "Tải cập nhật", false)) {
+        const targetUrl = info.apkUrl || "https://github.com/ltai6961-cloud/PakePlus-Android/releases";
+        window.open(targetUrl, "_blank", "noopener");
+      } else if (!manual) {
+        localStorage.setItem(SKIP_VERSION_KEY, info.version);
+      }
+    } else if (manual) {
+      showToast(`Bạn đang dùng bản mới nhất (v${APP_VERSION})`, "success");
+    }
+  } catch (err) {
+    if (manual) showToast("Chưa kiểm tra được bản cập nhật lúc này.", "error");
+  }
 }
 
 if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol) && !window.location.hostname.includes("tauri")) {
@@ -3441,4 +3690,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initEventListeners();
   renderAll();
   setTimeout(maybeAutoDriveSync, 2500);
+  if (!/^https?:$/i.test(window.location.protocol)) {
+    setTimeout(() => checkAppUpdate(false), 4000);
+  }
 });

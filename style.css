@@ -246,8 +246,8 @@ button,
   background: var(--bg-input);
   border: none;
   color: var(--text-primary);
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-full);
   display: flex;
   align-items: center;
@@ -269,6 +269,7 @@ button,
   z-index: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
   padding: calc(env(safe-area-inset-top, 0px) + 58px) 14px calc(var(--bottom-bar-height) + 64px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -485,6 +486,11 @@ button,
   align-items: center;
   gap: 4px;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.flow-mini strong {
+  white-space: nowrap;
 }
 
 .flow-mini.income strong { color: var(--accent-green); font-weight: 600; }
@@ -946,16 +952,17 @@ button,
 /* PLAN TAB CONTROLS */
 .plan-top-controls {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
   margin-bottom: 8px;
 }
 
 .plan-add-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .plan-hint {
@@ -986,9 +993,11 @@ button,
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 8px;
+  padding: 6px 4px;
   border-radius: 7px;
   cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
   transition: all 0.15s ease;
 }
 
@@ -1139,8 +1148,9 @@ button,
 .tx-amount.pay_debt { color: var(--text-primary); }
 .tx-amount.income,
 .tx-amount.goal_withdraw { color: var(--accent-green); }
-.tx-amount.transfer,
-.tx-amount.goal_contribute { color: var(--accent-primary); }
+.tx-amount.transfer { color: var(--accent-primary); }
+.tx-amount.goal_contribute { color: #2563eb; }
+body[data-theme="dark"] .tx-amount.goal_contribute { color: #60a5fa; }
 .tx-amount.borrow { color: var(--accent-red); }
 
 .tx-time {
@@ -1176,7 +1186,7 @@ button,
   color: var(--text-primary);
   padding: 10px 12px 10px 36px;
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  font-size: 16px;
   outline: none;
   box-shadow: var(--shadow-sm);
 }
@@ -1525,12 +1535,13 @@ button,
   width: 100%;
   max-width: 480px;
   max-height: 88dvh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-card);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
-  padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   box-shadow: var(--shadow-lg);
   animation: slideUp 0.2s ease-out;
 }
@@ -1545,6 +1556,7 @@ button,
   justify-content: space-between;
   align-items: center;
   margin-bottom: 12px;
+  flex-shrink: 0;
 }
 
 .modal-header h2 {
@@ -1553,14 +1565,17 @@ button,
 }
 
 .close-modal-btn {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   border: none;
   background: var(--bg-input);
   color: var(--text-secondary);
   font-size: 14px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tx-type-toggle {
@@ -1570,7 +1585,8 @@ button,
   background: var(--bg-input);
   padding: 3px;
   border-radius: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
 }
 
 .type-btn {
@@ -1594,6 +1610,12 @@ button,
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
 }
 
 .form-group label {
@@ -1699,21 +1721,20 @@ button,
   cursor: pointer;
 }
 
-/* 1-TAP WALLET CHIPS */
+/* 1-TAP WALLET CHIPS (WRAP GỌN ĐẸP) */
 .wallet-chips {
   display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .wallet-chip {
   flex-shrink: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  min-height: 38px;
+  gap: 5px;
+  padding: 5px 10px;
+  min-height: 33px;
   border-radius: var(--radius-full);
   border: 1px solid var(--border-color);
   background: var(--bg-subtle);
@@ -2408,17 +2429,26 @@ body[data-theme="dark"] .btn-chip-action.collect {
   padding: 12px;
 }
 
+.form-group label.switch-row,
 .switch-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 10px 12px;
+  margin-bottom: 0;
   border-radius: 12px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.form-group label.switch-row.checkbox-left,
+.switch-row.checkbox-left {
+  justify-content: flex-start;
+  gap: 10px;
 }
 
 .ios-switch {
@@ -2524,3 +2554,71 @@ body[data-theme="dark"] .btn-chip-action.collect {
   color: var(--text-secondary);
 }
 
+
+/* Net Worth (?) Frosted Floating Tooltip */
+.hero-balance-card {
+  position: relative;
+}
+
+.info-dot-btn {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.info-dot-btn:active {
+  transform: scale(0.92);
+}
+
+.networth-popover {
+  position: absolute;
+  top: 42px;
+  left: 14px;
+  right: 14px;
+  z-index: 25;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  animation: fadeIn 0.14s ease-out;
+}
+
+body[data-theme="dark"] .networth-popover {
+  background: rgba(15, 20, 36, 0.82);
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.networth-popover span {
+  color: var(--text-secondary);
+}
+
+/* Keyboard Open on Android WebView + Touch Manipulation */
+body.keyboard-open .bottom-nav,
+body.keyboard-open .fab-btn,
+body.keyboard-open .app-container::after {
+  display: none !important;
+}
+
+.cat-tile,
+.wallet-chip,
+.type-btn {
+  touch-action: manipulation;
+}
